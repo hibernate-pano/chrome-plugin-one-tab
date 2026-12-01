@@ -141,3 +141,118 @@ export const collectableTabs = (
   options: FilterTabsOptions = {}
 ): chrome.tabs.Tab[] =>
   filterValidTabs(tabs, options).filter(tab => resolveStorableUrl(tab).length > 0);
+
+// ─────────────────────────────────────────────────────────────────────────
+// 「保存并关闭」的关闭侧判据（2026-12-01）
+// ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * 这个标签是不是浏览器 / 扩展自己的页面（= `isInternalUrl` 的标签版）。
+ *
+ * ⚠️ 与 `isValidTab` **不是**一回事：`isValidTab` 答的是「能不能存」，
+ * 它把内部页判掉是对的；本函数答的是「能不能当占位 / 是不是终点页」。
+ * 2026-12-01 线上缺陷正是拿前者当后者：
+ * `saveAllTabs` 用 `filterValidTabs` 决定关谁 ⇒ 内部页永远不在关闭名单里
+ * ⇒ 每保存一次，窗口里就多留一个关不掉的 `chrome://newtab`。
+ */
+export const isInternalTab = (tab: chrome.tabs.Tab): boolean => {
+  const candidates = [tab.url, tab.pendingUrl];
+  return candidates.some(
+    (url): boolean => typeof url === 'string' && url.length > 0 && isInternalUrl(url)
+  );
+};
+
+/** 标签的真实地址（含加载中的 pendingUrl），供关闭侧判据使用。 */
+const tabUrlCandidates = (tab: chrome.tabs.Tab): string[] => {
+  const candidates = [tab.url, tab.pendingUrl];
+  return candidates.filter(
+    (url): url is string => typeof url === 'string' && url.length > 0
+  );
+};
+
+/** `chrome://newtab` / `about:blank` —— 最理想的占位形态（用户最习惯看到它）。 */
+const isNewTabPlaceholder = (tab: chrome.tabs.Tab): boolean =>
+  tabUrlCandidates(tab).some(
+    url => url === 'about:blank' || url === 'chrome://newtab' || url.startsWith('chrome://newtab/')
+  );
+
+export interface SaveAllClosePlanOptions {
+  /** 固定标签页是否参与保存/关闭（用户设置）。false ⇒ pinned 既不存也不关。 */
+  includePinned: boolean;
+  /**
+   * 目标窗口里**已打开的管理页 id**。
+   *
+   * ⚠️ 必须来自 `chrome.tabs.query`（`getExistingTabManagerTabs`），
+   * 不能由调用方传「保存时那一批标签」：管理页 URL 命中内部页前缀，
+   * 若只按前缀判就会被当占位/普通内部页关掉——而它是图标点击路径的**终点页**。
+   */
+  managerTabIds: ReadonlySet<number>;
+}
+
+export interface SaveAllClosePlan {
+  /**
+   * 窗口里已有的、留作占位的内部页（复用，不新建）。null = 窗口里没有内部页
+   * （或已有管理页 —— 管理页自己就能撑住窗口）。
+   */
+  placeholderTab: chrome.tabs.Tab | null;
+  /** 必须先 create 一个占位再关：窗口里一个内部页都没有，关完窗口会消失。 */
+  needsPlaceholder: boolean;
+  /** 要关掉的标签 id（已剔除固定标签 / 占位 / 管理页）。 */
+  tabIdsToClose: number[];
+}
+
+/**
+ * 规划「保存并关闭」要关哪些标签。
+ *
+ * ── 语义（产品定：保存 ≠ 清空）──────────────────────────────────────────
+ * 「保存」只存可存页（`filterValidTabs`，语义不变）；「关闭」按用户点的
+ * 「保存并关闭」把窗口腾空 —— 除以下三类外全关，**含内部页**：
+ *
+ *   ① 固定标签页且 `includePinned === false` —— 不存也不关（既有产品决定）；
+ *   ② 占位标签 —— 窗口里已有的内部页（优先 newtab/about:blank）。留一个，
+ *      否则 Chrome 会把空窗口整个关掉；窗口里没有任何内部页时才需要新建；
+ *   ③ 已打开的管理页 —— 图标点击路径的终点，关掉等于把用户丢在空白页上。
+ *
+ * 优先级：**漏关是脏，错关是丢** ⇒ 判不准（没有 id）一律不关。
+ */
+export const planSaveAllClose = (
+  tabs: chrome.tabs.Tab[],
+  options: SaveAllClosePlanOptions
+): SaveAllClosePlan => {
+  // 管理页是否存在以 query 结果为准（不是这批标签）：用户上次没关的管理页
+  // 可能不在这批快照里，但它此刻确实在窗口中撑住窗口，且是终点页。
+  const hasManagerPage = options.managerTabIds.size > 0;
+
+  // 管理页在窗口里 ⇒ 它就是撑住窗口的那个标签，不再需要占位。
+  // 窗口里没有任何内部页 ⇒ 关完全部可关标签后窗口会消失 ⇒ 需要新建占位。
+  // 否则复用已有的内部页（任何 chrome:// / chrome-extension:// / edge:// /
+  // about: 都行，chrome://settings 同样能让窗口不被关掉）。
+  const internalTabs = tabs.filter(isInternalTab);
+  const placeholderTab = hasManagerPage
+    ? null
+    : internalTabs.find(isNewTabPlaceholder) ?? internalTabs[0] ?? null;
+
+  const keepIds = new Set<number>(options.managerTabIds);
+  if (placeholderTab?.id !== undefined) keepIds.add(placeholderTab.id);
+
+  const tabIdsToClose: number[] = [];
+  for (const tab of tabs) {
+    if (tab.id === undefined) continue;
+    if (keepIds.has(tab.id)) continue;
+    if (!options.includePinned && tab.pinned === true) continue;
+    tabIdsToClose.push(tab.id);
+  }
+
+  // 需要新建占位的唯一情形：窗口里**一个内部页都没有**，这一轮确实有关闭动作，
+  // 且关完之后窗口里不会剩下任何标签 —— 否则 Chrome 会把空窗口整个关掉。
+  const closeSet = new Set(tabIdsToClose);
+  const windowWouldBeEmpty =
+    tabs.length > 0 && tabs.every(tab => tab.id !== undefined && closeSet.has(tab.id));
+  const needsPlaceholder =
+    !hasManagerPage &&
+    internalTabs.length === 0 &&
+    windowWouldBeEmpty &&
+    tabIdsToClose.length > 0;
+
+  return { placeholderTab, needsPlaceholder, tabIdsToClose };
+};

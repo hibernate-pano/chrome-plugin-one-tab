@@ -528,6 +528,8 @@ chrome.action.onClicked.addListener(async clickedTab => {
     saveAllTabs: tabs => tabManager.saveAllTabs(tabs),
     openTabManager: (shouldRefresh, windowId) =>
       tabManager.openTabManager(shouldRefresh, windowId),
+    // 图标点击的终态是「只剩管理页」：saveAllTabs 留下的占位在这里回收。
+    closeTab: tabId => chrome.tabs.remove(tabId),
     notify: (message, kind) => showNotification(message, 'TapStack', kind),
   });
 });
@@ -801,7 +803,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         (async () => {
           try {
             // 优先使用前端传来的 windowId，其次用 sender 信息，最后回退到 currentWindow
-            const windowId = message.data?.windowId ?? sender.tab?.windowId;
+            // ⚠️ 2026-12-01：两者都存在却不一致时以 **sender** 为准 ——
+            // 这条路径会**关掉整窗标签**，跨窗口错关就是丢数据。发送方所在
+            // 窗口是可信事实；显式传入的 windowId 只能是它的冗余副本。
+            const windowId = sender.tab?.windowId ?? message.data?.windowId;
             const tabs = windowId
               ? await chrome.tabs.query({ windowId })
               : await chrome.tabs.query({ currentWindow: true });
@@ -829,6 +834,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               success: true,
               savedCount: summary.savedCount,
               droppedPinnedCount: summary.droppedPinnedCount,
+              // 2026-12-01：关标签可能只关掉一部分 —— popup 的按钮反馈
+              // 必须能说出这个事实（只在 SW 里弹通知不够，按钮是用户盯着的地方）。
+              notClosedCount: summary.notClosedCount ?? 0,
             });
           } catch (e: any) {
             logError('[Service Worker] SAVE_ALL_TABS 失败:', e);

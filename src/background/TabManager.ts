@@ -1,6 +1,6 @@
 import { storage } from '@/utils/storage';
 import { UPLOAD_DEBOUNCE_MS } from '@/core/syncTiming';
-import { createTabGroupFromChromeTabs, collectableTabs, filterValidTabs, isInternalUrl } from '@/domain/tabGroup';
+import { createTabGroupFromChromeTabs, collectableTabs, planSaveAllClose, isInternalUrl } from '@/domain/tabGroup';
 import { cacheManager } from '@/utils/performance';
 import { trackProductEvent } from '@/utils/productEvents';
 import { syncEngine } from '@/services/syncEngine';
@@ -67,6 +67,35 @@ export class TabManager {
       return await chrome.tabs.query({ url: extensionUrl + '*' });
     }
     return await chrome.tabs.query({ url: extensionUrl + '*', windowId });
+  }
+
+  /**
+   * 关标签之后，目标窗口里还有几个「本该关掉却没关掉」的标签。
+   *
+   * 为什么重新 query 而不是信任 `chrome.tabs.remove` 的 resolve：批量 remove
+   * 只保证「没有抛错」，不保证每个 id 都真的被关掉；而它抛错也不代表一个都
+   * 没关（过期 id 会让整批 promise reject，有效的那部分已经关掉了）。
+   * 唯一能回答「关干净了没有」的是窗口的当前状态。
+   *
+   * 查询本身失败时按「都没关掉」处理并打日志 —— 宁可多报一次失败，
+   * 也不许把「不知道」说成「成功」。
+   */
+  private async countTabsLeftOpen(
+    windowId: number | undefined,
+    expectedClosedIds: number[]
+  ): Promise<number> {
+    const expected = new Set(expectedClosedIds);
+    try {
+      const remaining = windowId === undefined
+        ? await chrome.tabs.query({ currentWindow: true })
+        : await chrome.tabs.query({ windowId });
+      return remaining.filter(
+        tab => tab.id !== undefined && expected.has(tab.id)
+      ).length;
+    } catch (error) {
+      logWarn('关闭标签页后无法确认窗口状态，按「都没关掉」处理:', error);
+      return expectedClosedIds.length;
+    }
   }
 
   /**
@@ -290,41 +319,111 @@ export class TabManager {
 
       this.notifyTabManagerRefresh();
 
-      const tabsToClose = filterValidTabs(tabs, {
+      // ── 2026-12-01：保存 ≠ 清空 —— 「关谁」单独判 ─────────────────────────
+      // 旧实现用 filterValidTabs 决定关谁 ⇒ 内部页（chrome:// / about: /
+      // 扩展页）永远进不了关闭名单，而关标签前的占位 newtab 自己也是内部页
+      // ⇒ 每保存一次就多留一个关不掉的空白页（线上 1.33.0 可复现：
+      // 连续两次「保存并关闭」，窗口里累积两个 chrome://newtab）。
+      // 保存侧仍用 filterValidTabs（语义不变）；关闭侧判据见 planSaveAllClose。
+      //
+      // ⚠️ 管理页 URL 同样命中 chrome-extension://，而关闭发生在 openManager
+      // **之前** ⇒ 用户上次没关的管理页此刻就在窗口里。必须在这里用
+      // getExistingTabManagerTabs 拿已打开管理页的 id 并从待关列表剔除；
+      // 不能靠调用方传（Header / TabList / iconClickAction 三条路径，漏一条
+      // 就会把终点页关掉，用户落到空白页上）。
+      const targetWindowId = tabs.find(
+        tab => typeof tab.windowId === 'number'
+      )?.windowId;
+      // 只操作传进来的那批标签所属的那个窗口：批里混进别的窗口时（理论上
+      // 不该发生），宁可不关，也不替另一个窗口做决定。
+      const windowTabs =
+        targetWindowId === undefined
+          ? tabs
+          : tabs.filter(tab => tab.windowId === targetWindowId);
+      const managerTabs = await this.getExistingTabManagerTabs(targetWindowId);
+      const managerTabIdsInScope = new Set(
+        managerTabs
+          .filter(tab => tab.id !== undefined)
+          // 没有 windowId 时 query 是跨窗口的 ⇒ 只认本次这批标签里的管理页。
+          .filter(
+            tab =>
+              targetWindowId !== undefined ||
+              windowTabs.some(candidate => candidate.id === tab.id)
+          )
+          .map(tab => tab.id as number)
+      );
+      const closePlan = planSaveAllClose(windowTabs, {
         includePinned: collectPinnedTabs,
+        managerTabIds: managerTabIdsInScope,
       });
-      const tabIdsToClose = tabsToClose
-        .map(tab => tab.id)
-        .filter((id): id is number => id !== undefined);
+      const tabIdsToClose = closePlan.tabIdsToClose;
 
+      // 占位只是在管理页打开前**撑住窗口**的临时标签：固定标签例外（pinned
+      // 不归这条路径关，宁可不关也不许关错），其余占位在图标点击路径打开
+      // 管理页之后会被回收（见 iconClickAction），终态才是「只剩管理页」。
+      const pinnedPlaceholder =
+        closePlan.placeholderTab?.pinned === true && !collectPinnedTabs;
+      let placeholderTabId = pinnedPlaceholder
+        ? undefined
+        : closePlan.placeholderTab?.id;
+
+      let notClosedCount = 0;
       if (tabIdsToClose.length > 0) {
         try {
-          // ⚠️ 2026-10-24：占位新标签必须开在**被关标签所在的那个窗口**里。
-          // `chrome.tabs.create` 不带 windowId ⇒ 开在「最后被聚焦的窗口」，
-          // 而多窗口 / 多 Chrome 实例并存时那可能是**另一个**窗口 ⇒
-          // 用户在点的那一边看着窗口被清空，另一个窗口凭空多出一个新标签
-          // （用户描述的「单独 Chrome APP 实例里点了，标签页和管理器都没出现」）。
-          //
-          // 为什么需要这个占位标签：Chrome 在「窗口最后一个标签被关掉」时会
-          // **把整个窗口关掉** ⇒ 用户的窗口凭空消失。
-          const targetWindowId = tabs.find(
-            tab => typeof tab.windowId === 'number'
-          )?.windowId;
-          await chrome.tabs.create(
-            targetWindowId === undefined
-              ? { url: 'chrome://newtab' }
-              : { url: 'chrome://newtab', windowId: targetWindowId }
-          );
+          if (closePlan.needsPlaceholder) {
+            // ⚠️ 2026-10-24：占位新标签必须开在**被关标签所在的那个窗口**里。
+            // `chrome.tabs.create` 不带 windowId ⇒ 开在「最后被聚焦的窗口」，
+            // 而多窗口 / 多 Chrome 实例并存时那可能是**另一个**窗口 ⇒
+            // 用户在点的那一边看着窗口被清空，另一个窗口凭空多出一个新标签
+            // （用户描述的「单独 Chrome APP 实例里点了，标签页和管理器都没出现」）。
+            //
+            // 为什么需要这个占位标签：Chrome 在「窗口最后一个标签被关掉」时会
+            // **把整个窗口关掉** ⇒ 用户的窗口凭空消失。
+            // 窗口里已有任何内部页（newtab / settings / about:blank / 管理页）
+            // 时一律复用它、不新建 —— 否则每保存一次就多一个空白页。
+            const createdPlaceholder = await chrome.tabs.create(
+              targetWindowId === undefined
+                ? { url: 'chrome://newtab' }
+                : { url: 'chrome://newtab', windowId: targetWindowId }
+            );
+            placeholderTabId = createdPlaceholder?.id;
+          }
           await chrome.tabs.remove(tabIdsToClose);
         } catch (error) {
           logWarn('关闭标签页时出错:', error);
         }
+
+        // ── 关失败不许静默（2026-12-01）────────────────────────────────────
+        // 批量 remove 只保证「没抛错」，不保证每个 id 都真的关掉了；抛错也
+        // 不代表一个都没关。唯一诚实的判据是**关完之后再查一次窗口**：
+        // 还有多少「本该关掉」的标签仍在原地。
+        notClosedCount = await this.countTabsLeftOpen(targetWindowId, tabIdsToClose);
+        const closedCount = tabIdsToClose.length - notClosedCount;
+        if (notClosedCount > 0) {
+          // 用户要求的动作没发生 ⇒ 'error'（不受「显示通知提醒」开关约束）。
+          // 两种失败的用户动作不同，必须分开说：
+          //   · 一个都没关掉 = 关闭功能没生效 ⇒ 重试；
+          //   · 关了一部分   = 可能重复保存 ⇒ 手动关掉剩下的。
+          const message =
+            closedCount === 0
+              ? `已保存 ${safeGroup.tabs.length} 个标签页，但 ${notClosedCount} 个标签页全都没能关闭（关闭功能未生效），请重试`
+              : `已保存 ${safeGroup.tabs.length} 个标签页；已关闭 ${closedCount} 个，还剩 ${notClosedCount} 个没能关闭（可能重复保存，请手动关闭）`;
+          await this.showNotification({
+            type: 'basic',
+            iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+            title: 'TapStack - 关闭标签页失败',
+            message,
+            kind: 'error',
+          });
+        }
       }
 
-      // 走到这里 = 会话已落盘（关标签失败只影响便利性，不影响保存本身）。
+      // 走到这里 = 会话已落盘（关标签失败不影响保存本身，但必须如实回报）。
       return {
         savedCount: safeGroup.tabs.length,
         droppedPinnedCount,
+        notClosedCount,
+        placeholderTabId,
       };
 
     } catch (error) {

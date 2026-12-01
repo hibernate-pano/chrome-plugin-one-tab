@@ -100,6 +100,7 @@ function makeDeps(
       trace.managerCalls.push({ shouldRefresh, windowId });
       if (overrides.managerThrows) throw new Error('manager failed');
     },
+    closeTab: async () => { /* noop */ },
     notify: async (message, kind) => {
       trace.notifications.push({ message, kind });
     },
