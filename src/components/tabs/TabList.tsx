@@ -186,7 +186,14 @@ export const TabList: React.FC<TabListProps> = ({ searchQuery, onOpenAuth, filte
         type: 'SAVE_ALL_TABS',
         data: { windowId },
       })) as
-        | { success?: boolean; error?: string; savedCount?: number; droppedPinnedCount?: number }
+        | {
+          success?: boolean;
+          error?: string;
+          savedCount?: number;
+          droppedPinnedCount?: number;
+          notClosedCount?: number;
+          unstorableKeptCount?: number;
+        }
         | undefined;
       // sendMessage 对 {success:false} 是 resolve 不是 reject —— 不查回包
       // 就是「保存失败了却什么都不说」，与本仓修掉的谎报成功同一类。
@@ -198,6 +205,8 @@ export const TabList: React.FC<TabListProps> = ({ searchQuery, onOpenAuth, filte
         const summary = {
           savedCount: response.savedCount ?? 0,
           droppedPinnedCount: response.droppedPinnedCount ?? 0,
+          notClosedCount: response.notClosedCount ?? 0,
+          unstorableKeptCount: response.unstorableKeptCount ?? 0,
         };
         setEmptySaveFeedback({
           kind: 'success',

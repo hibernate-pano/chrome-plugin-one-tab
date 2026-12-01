@@ -57,9 +57,16 @@ export interface IconClickDeps {
    */
   countCollectableTabs: (tabs: chrome.tabs.Tab[]) => Promise<number>;
   /** 保存整窗并关闭（`TabManager.saveAllTabs`）。返回 null = 一个都没存下。 */
-  saveAllTabs: (tabs: chrome.tabs.Tab[]) => Promise<{ savedCount: number } | null>;
+  saveAllTabs: (
+    tabs: chrome.tabs.Tab[]
+  ) => Promise<{ savedCount: number; placeholderTabId?: number } | null>;
   /** 打开会话管理器（可指定开在哪个窗口）。 */
   openTabManager: (shouldRefresh: boolean, windowId?: number) => Promise<void>;
+  /**
+   * 关掉一个标签（图标点击路径在管理页打开后回收占位用）。
+   * 单独注入而不是复用 queryTabs：判据要能直测「占位真的被回收了」。
+   */
+  closeTab: (tabId: number) => Promise<void>;
   /** 通知（success / error）。 */
   notify: (message: string, kind: 'success' | 'info' | 'error') => Promise<void>;
 }
@@ -146,7 +153,7 @@ export const runIconClick = async (
     return { kind: 'nothing-to-collect', managerOpened: await openManager(deps, windowId, false) };
   }
 
-  let summary: { savedCount: number } | null;
+  let summary: { savedCount: number; placeholderTabId?: number } | null;
   try {
     summary = await deps.saveAllTabs(tabs);
   } catch {
@@ -164,6 +171,13 @@ export const runIconClick = async (
 
   // 管理页开在**同一个窗口**里：多实例并存时，别把用户带到另一个窗口去。
   const managerOpened = await openManager(deps, windowId, true);
+  if (managerOpened) {
+    // 图标点击的终态是「只剩管理页」（2026-12-01）：saveAllTabs 为了不让
+    // Chrome 关掉空窗口而留了一个占位内部页（newtab / settings 等）。
+    // 管理页已经在同一窗口站住了 ⇒ 回收占位。回收失败只影响观感（多一个
+    // 空白页），但要照实说一句，不能让它无声地留在那里。
+    await closePlaceholder(deps, summary.placeholderTabId);
+  }
   return { kind: 'saved', savedCount: summary.savedCount, managerOpened };
 };
 
@@ -191,5 +205,24 @@ const openManager = async (
       'error'
     );
     return false;
+  }
+};
+
+/**
+ * 回收占位标签（管理页已经在同一窗口打开之后）。
+ *
+ * 没有占位（管理页原本就在 / 占位是固定标签）⇒ 什么都不做。
+ * 关闭失败：占位是一个空白页或内部页，不影响数据；但它会留在窗口里，
+ * 而「窗口里残留标签」正是本次要修的观感 ⇒ 必须照实说一句。
+ */
+const closePlaceholder = async (
+  deps: IconClickDeps,
+  tabId: number | undefined
+): Promise<void> => {
+  if (tabId === undefined) return;
+  try {
+    await deps.closeTab(tabId);
+  } catch {
+    await deps.notify('已保存当前窗口，但有一个临时空白页没能关闭，请手动关闭。', 'error');
   }
 };

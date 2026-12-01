@@ -21,27 +21,27 @@ import {
 const GUARD = 'tests/guards/saveAllTabsWindowScope.test.ts';
 const SOURCE = 'src/background/TabManager.ts';
 
-const CREATE_BLOCK = `          await chrome.tabs.create(
-            targetWindowId === undefined
-              ? { url: 'chrome://newtab' }
-              : { url: 'chrome://newtab', windowId: targetWindowId }
-          );`;
+const CREATE_BLOCK = `            const createdPlaceholder = await chrome.tabs.create(
+              targetWindowId === undefined
+                ? { url: 'chrome://newtab' }
+                : { url: 'chrome://newtab', windowId: targetWindowId }
+            );`;
 
-const CREATE_BLOCK_NO_WINDOW = `          await chrome.tabs.create({ url: 'chrome://newtab' });`;
+const CREATE_BLOCK_NO_WINDOW = `            const createdPlaceholder = await chrome.tabs.create({ url: 'chrome://newtab' });`;
 
-const CREATE_BLOCK_WRONG_WINDOW = `          await chrome.tabs.create(
-            targetWindowId === undefined
-              ? { url: 'chrome://newtab' }
-              : { url: 'chrome://newtab', windowId: targetWindowId + 1 }
-          );`;
+const CREATE_BLOCK_WRONG_WINDOW = `            const createdPlaceholder = await chrome.tabs.create(
+              targetWindowId === undefined
+                ? { url: 'chrome://newtab' }
+                : { url: 'chrome://newtab', windowId: targetWindowId + 1 }
+            );`;
 
-const WINDOW_LOOKUP = `          const targetWindowId = tabs.find(
-            tab => typeof tab.windowId === 'number'
-          )?.windowId;`;
+const WINDOW_LOOKUP = `      const targetWindowId = tabs.find(
+        tab => typeof tab.windowId === 'number'
+      )?.windowId;`;
 
-const WINDOW_LOOKUP_EQUIVALENT = `          const targetWindowId = tabs.find(
-            tab => typeof tab.windowId === 'number'
-          )?.windowId; // 等价写法`;
+const WINDOW_LOOKUP_EQUIVALENT = `      const targetWindowId = tabs.find(
+        tab => typeof tab.windowId === 'number'
+      )?.windowId; // 等价写法`;
 
 const cases: MutationCase[] = [
   {

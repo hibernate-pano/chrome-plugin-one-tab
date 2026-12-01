@@ -489,7 +489,14 @@ export const Header: React.FC<HeaderProps> = ({
         type: 'SAVE_ALL_TABS',
         data: { windowId },
       })) as
-        | { success?: boolean; error?: string; savedCount?: number; droppedPinnedCount?: number }
+        | {
+          success?: boolean;
+          error?: string;
+          savedCount?: number;
+          droppedPinnedCount?: number;
+          notClosedCount?: number;
+          unstorableKeptCount?: number;
+        }
         | undefined;
       if (response?.success) {
         // ── 2026-10-20 审计 A-4：成功文案要说出「没保存什么」─────────────
@@ -498,6 +505,8 @@ export const Header: React.FC<HeaderProps> = ({
         const summary = {
           savedCount: response.savedCount ?? 0,
           droppedPinnedCount: response.droppedPinnedCount ?? 0,
+          notClosedCount: response.notClosedCount ?? 0,
+          unstorableKeptCount: response.unstorableKeptCount ?? 0,
         };
         setSaveFeedback({
           kind: 'success',

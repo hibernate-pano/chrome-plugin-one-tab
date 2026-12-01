@@ -34,6 +34,29 @@ export interface SaveAllSummary {
    * 这些标签同时也**没有被关闭** —— 它们仍在原处。
    */
   droppedPinnedCount: number;
+  /**
+   * 本该关掉、但关完之后仍在窗口里的标签数（0 / 缺省 = 窗口按要求腾空了）。
+   *
+   * 「保存」成功了不等于「关闭」成功了：批量 `chrome.tabs.remove` 可能只关掉
+   * 一部分。调用方据此说真话（按钮反馈不能只报「已保存」）。
+   */
+  notClosedCount?: number;
+  /**
+   * 为了不让 Chrome 关掉空窗口而留下的**占位标签** id。
+   *
+   * 图标点击路径在管理页打开之后要回收它（用户期望的终态是「只剩管理页」）；
+   * 快捷键 / 右键路径不打开管理页，占位就留在窗口里。undefined = 没有占位
+   * （管理页原本就在，或占位是固定标签 —— 固定标签不归这条路径关）。
+   */
+  placeholderTabId?: number;
+  /**
+   * 因为**存不进会话**而留在原处的页面数（`data:` / `javascript:` /
+   * 未知协议 / URL 解析不出来）。
+   *
+   * 与 `droppedPinnedCount` 分开：那是「按设置不存」，这是「想存存不下、
+   * 关掉就回不来」。措辞必须是「留在原处」，不能写成「已关闭」。
+   */
+  unstorableKeptCount?: number;
 }
 
 /**
@@ -41,17 +64,35 @@ export interface SaveAllSummary {
  *
  * 有丢弃时必须说出来，且要说清「它们还在原地」—— 否则用户会以为那三个
  * pin 住的标签被存进去了，回头找不到时反而困惑。
+ *
+ * 同理，关标签失败时也要说（且说清数量）：「已保存 N」是真的，但窗口里
+ * 还留着本该消失的标签，用户不做处理就会重复保存。
  */
 export const saveAllSuccessMessage = ({
   savedCount,
   droppedPinnedCount,
+  notClosedCount = 0,
+  unstorableKeptCount = 0,
 }: SaveAllSummary): string => {
-  const base = `已保存 ${savedCount} 个标签页`;
-  if (droppedPinnedCount <= 0) return base;
-  return (
-    `${base}；另有 ${droppedPinnedCount} 个固定标签页未保存（仍留在浏览器里，` +
-    `可在设置中开启「保存固定标签页」）`
-  );
+  const parts = [`已保存 ${savedCount} 个标签页`];
+  if (droppedPinnedCount > 0) {
+    parts.push(
+      `另有 ${droppedPinnedCount} 个固定标签页未保存（仍留在浏览器里，` +
+        `可在设置中开启「保存固定标签页」）`
+    );
+  }
+  let message = parts.join('；');
+  if (unstorableKeptCount > 0) {
+    // 产品口径（Zela 2026-12-01）：这些页面**没有被关掉**，措辞必须是
+    // 「留在原处」而不是「已关闭」—— 用户需要自己处理，否则会以为丢了。
+    message +=
+      `。另有 ${unstorableKeptCount} 个页面无法保存，已留在原处，请手动处理。`;
+  }
+  if (notClosedCount > 0) {
+    message +=
+      `。另有 ${notClosedCount} 个标签页没能关闭（仍留在浏览器里，请手动关闭以免重复保存）`;
+  }
+  return message;
 };
 
 /**
@@ -64,8 +105,15 @@ export const saveAllSuccessMessage = ({
 export const saveAllSuccessShortMessage = ({
   savedCount,
   droppedPinnedCount,
+  notClosedCount = 0,
+  unstorableKeptCount = 0,
 }: SaveAllSummary): string => {
-  const base = `已保存 ${savedCount}`;
-  if (droppedPinnedCount <= 0) return base;
-  return `${base}（${droppedPinnedCount} 个固定标签未存）`;
+  const parts = [`已保存 ${savedCount}`];
+  if (droppedPinnedCount > 0) parts.push(`${droppedPinnedCount} 个固定标签未存`);
+  if (unstorableKeptCount > 0) {
+    parts.push(`${unstorableKeptCount} 个页面无法保存，已留在原处`);
+  }
+  if (notClosedCount > 0) parts.push(`${notClosedCount} 个标签未关`);
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]}（${parts.slice(1).join('，')}）`;
 };

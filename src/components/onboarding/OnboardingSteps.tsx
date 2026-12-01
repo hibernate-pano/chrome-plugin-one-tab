@@ -107,17 +107,24 @@ export const SaveTabsStep: React.FC = () => (
           **第三个**引用点（顶栏按钮 / 空态 CTA / 引导），2026-10-19 审计 I-3
           只把前两处收敛到常量，第三处被漏在纪律之外。 */}
       {/* ── 2026-10-23 审计 H-12：说清「这些标签」的**例外** ───────────────
-          「这些标签随之关闭」对绝大多数标签为真，但有三类标签**既不保存、
+          「这些标签随之关闭」对绝大多数标签为真，但有一类标签**既不保存、
           也不关闭**（它们留在原处）：
-            ① **固定标签页**（`collectPinnedTabs` 默认 false ⇒ 被丢弃，
-               而关闭用的是同一份过滤结果 ⇒ 也被留下）；
+            ① **固定标签页**（`collectPinnedTabs` 默认 false ⇒ 既不保存也不
+               参与关闭，留在原处 —— 关闭侧同样由 `collectPinnedTabs` 决定，
+               见 `planSaveAllClose`）。
+          另外两类只影响**保存**（2026-12-01 起「保存」与「清空窗口」分开判）：
             ② **浏览器内部页面**（chrome:// / edge:// / about:// /
                chrome-extension://）—— 存下来也开不出来，直接丢弃；
-            ③ **危险 schema**（javascript: / data: / vbscript:）—— 同样丢弃。
-          ②③ 用户几乎无感（他自己不会钉一个 chrome:// 页），
-          ① 却非常常见（pin 一个工作台是日常）⇒ 引导里点名**固定标签页**这一类，
-          说清它「会留在原处」。真实例外清单由 `filters.isValidTab` 与
-          `TabManager.saveAllTabs` 决定（守卫从那两处现场读，不钉中文）。 */}
+               关闭侧把它们当「可丢弃」（关掉能重开、零损失），只留一个
+               当占位（窗口里已有管理页时留管理页）。
+            ③ **危险 schema / 无法解析的页面**（javascript: / data: /
+               vbscript: 等）—— 同样丢弃；且**关掉就再也没有副本** ⇒
+               关闭侧把它们留在原处，只在通知里报数（见 planSaveAllClose
+               的「允许关的两个条件」）。
+          ① 用户非常常见（pin 一个工作台是日常）⇒ 引导里点名**固定标签页**
+          这一类，说清它「会留在原处」。真实例外清单由 `filters.isValidTab`
+          与 `TabManager.saveAllTabs` / `filters.planSaveAllClose` 决定
+          （守卫从那两处现场读，不钉中文）。 */}
       （浏览器里钉住的固定标签页除外，它们会留在原处）
     </p>
     <div className="onboarding-feature-grid">
