@@ -8,6 +8,98 @@
 > 长期台账**（含根因、踩坑、修复顺序），不必翻译成英文、不必对齐商店审核口径。
 > 两边都会写「本版改了什么」，但只有本文件会记住「为什么」和「后来怎么验证的」。
 
+## v1.33.1（待发布）
+
+**一句话**：修 1.33.0 的线上缺陷 —— 点「保存所有标签并关闭」后，窗口里还留着好几个新标签页，且每保存一次多留一个 `chrome://newtab`。
+
+### 现象（Jasper 2026-12-01 报，线上 1.33.0）
+
+- 6 个标签（1 `about:blank` + 3 http + 2 `chrome://newtab`）→ 保存回 `{"success":true,"savedCount":3}` → **剩 5 个**
+- 再造 2 个 http 页 → 保存后**剩 6 个**（又多 1 个 newtab）
+
+### 根因
+
+`TabManager.saveAllTabs` 用 `filterValidTabs` 决定「关谁」，而它是**保存**判据：`isValidTab → !isInternalUrl` 把 `chrome://` / `chrome-extension://` / `edge://` / `about:` 全排掉 ⇒ 内部页永远不在关闭名单里；关标签前那个占位 `chrome://newtab` 自己也是内部页 ⇒ **每次保存还多留一个，且从不回收**。
+
+### 语义（保存 ≠ 清空）
+
+- 保存仍只存可存页（`filterValidTabs` / `isValidTab` 语义**一字未改**）
+- 关闭按「保存并关闭」把窗口腾空；判据集中在 `src/domain/tabGroup/filters.ts` 的 `planSaveAllClose`
+
+关闭名单的五个条件（每条都有一条反例测试）：
+
+1. 标签属于传入 `tabs` 所属的那个 `windowId` —— 否则跨窗口错关
+2. 不是固定标签，或 `collectPinnedTabs === true` —— 否则默认设置下 pinned 工作台被关掉却**没有**被保存
+3. 不是「已打开的管理页」（id 来自 `getExistingTabManagerTabs(windowId)` 的 query，不是调用方传的快照）—— 否则把终点页当内部页关掉，用户落到空白页
+4. 不是留作占位的内部页（窗口里已有任何 `isInternalUrl` 的标签就复用它；优先 `newtab`/`about:blank`）—— 否则 Chrome 关掉最后一个标签会把整个窗口关掉
+5. `id` 存在（没有 id 的标签一律不关）—— 「宁可不关，不许关错」
+
+**「关谁」的最终判据只有一条**：这批里已经有它的可恢复副本（`persistedTabIds`，即**保存侧实际入册的那个 id 集合**），或者它本身是可丢弃的内部页。两者都不满足 ⇒ **留在原处**并计入 `unstorableKeptCount`，通知里如实说「已留在原处，请手动处理」。
+
+占位只在「窗口里一个内部页都没有、且关完后**整窗真实剩余标签数**为 0」时 `create` 一次，且带 `windowId` —— 「整窗」来自 `chrome.tabs.query({ windowId })` 的实况，不是传入的那一批（右键「保存其他标签」传的是「全窗 − 活动页」的子集，窗口并不会空）。
+
+关失败不静默：`chrome.tabs.remove` 之后重新 `query` 目标窗口，统计「本该关掉却还在」的数量，`kind: 'error'` 通知区分两种文案，摘要新增 `notClosedCount` 回传 popup。
+
+`SAVE_ALL_TABS` 消息路径的 `windowId` 改为 `sender.tab?.windowId ?? message.data?.windowId`：两者不一致时以发送方所在窗口为准（跨窗口错关 = 丢数据）。
+
+### 这一版里最重要的一次返工（记下来，因为它是个判据错误，不是笔误）
+
+第一版实现里，「这批里是否有它的可恢复副本」用的是 `resolveStorableUrl(tab).length > 0`。看起来和保存侧同源，**但保存侧是两个谓词的合取**：`filterValidTabs`（内含 `isValidTab`）∧ `resolveStorableUrl > 0`。
+
+`isValidTab` 对 `tab.url` 是**短路**的（危险 schema 直接 false，**不看 `pendingUrl`**）；`resolveStorableUrl` 是**遍历 candidates、跳过不合格的**。两者对「`url` 是 `data:`、`pendingUrl` 是可存地址」给出**相反答案**：
+
+```
+tab = { url: 'data:text/html,…', pendingUrl: 'https://example.com/next' }
+isValidTab(tab)         = false   ← 保存侧：不入册
+resolveStorableUrl(tab) = 'https://example.com/next'  ← 关闭侧：判「有副本」
+```
+
+⇒ **那个 `data:` 页被关掉、会话里没有它、用户也不被告知。** 触发条件是「`data:` 页正在导航到 http(s) 时点保存并关闭」。
+
+**修法**：不再各自推导，直接引用保存那一步的产物 —— 在 `createTabGroupFromChromeTabs` 之前算 `persistedTabIds = collectableTabs(tabs, {includePinned}).map(t => t.id)`，作为**必填无默认**参数传进 `planSaveAllClose`。给了默认值就会有人漏传、静默退化成「全部可关」，所以签名上不留退路。
+
+**教训**：说「A 与 B 用的是同一份判据」之前，把两边的谓词逐个列出来比对；只要一边是复合的（`f(x) ∧ g(x)`），就必须逐个函数看，**不能用「它俩调了同一个函数」代替**。
+
+### 验证
+
+- `tests/guards/saveAllTabsCloseScope.test.ts`（18 例）+ `…Mutation.test.ts`（变异自证）+ `onboardingCopyHonesty.test.ts` → **61 / 61 pass**
+- 两向变异（退回 `resolveStorableUrl`；一律判「有副本」）**都红**，恢复后全绿
+- 九条相关测试文件 **118 / 118 pass**；`tsc`（src/test）0；`eslint` 0
+- CI `单测 / 类型 / lint / 构建 / 依赖审计` = SUCCESS
+
+**商店资产（每次发版都要单独跑，因为它们是二进制、不在任何自动化里）**
+
+改版本号会把 `tests/guards/storeAssetsMatchCurrentVersion.test.ts` 打红 —— 它查的是商店文档里对截图的陈述（不是 OCR 图片）。第一次漏跑，`96203a5` 的 CI 直接红。修法是**重拍**，不是改文字：页脚版本由 `MainApp` 从 `chrome.runtime.getManifest().version` 动态渲染，只改文字而不重拍就是撒谎。
+
+`node scripts/make-store-screenshots.mjs` 自己会在合成前**断言每张原图的页脚文本 == dist manifest 版本**，所以「跑一下就完事」不成立，判据落在产物上：
+
+```
+五张原图页脚均为 TapStack v1.33.1
+五张成品均 1280×800，白点标注全部命中
+```
+
+**已知的边界**（从 1.33.0 继承，内容与 1.32.x 继承的那份逐字相同）
+
+**① 列目录改成 fail-closed 是有代价的**：2026-10-22～10-23 那轮把「读不懂的
+207 响应」从「当成空目录」改成 **fail-closed**（`listed:false`）—— 因为
+「当成空目录」会让随后的覆盖上传把云端真正的会话删掉。代价是：若某家服务商
+回包形态特殊，用户会看到同步**中止**并报错，而不是「云端为空」。
+**宁可见到中止，也不要静默删数据。** 但这条取舍必须真机验完才算数：
+
+- [ ] **三家 WebDAV 各跑一次列目录实测**（坚果云 / dufs / 第三个服务商）。
+      每家都要记录：Depth:1 PROPFIND 的**状态码**、正文里**有没有
+      `<multistatus>`**、**有没有 `<response>` 块**、**每个块有没有
+      `<href>`**、`<href>` 是**绝对 URL / 绝对路径 / 相对路径**哪一种、
+      目录**真的有分片时**列出来的条目数是否与磁盘上的文件数一致。
+      —— 这一条是**真机**的，脚本与单测都替不了（`scripts/webdav-capability-matrix.mjs`
+      与 `scripts/e2e-webdav-local.mjs` 目前**只**测 Depth:0，不覆盖 Depth:1）。
+      —— 2026-11-17 进展：坚果云真机 14/14、dufs 19/19 已过；**只差第三个服务商**。
+
+**② 本版新增的两条边界（不随版本继承，1.33.1 独有）**
+
+- `blob:` 标签仍在保存范围内（能存、本机可开），未改
+- 「`data:` / `javascript:` / 未知协议不再被关」的准确表述是「**除非该页正在导航到可存地址**」—— 后一种情况它会被保存侧判为不入册，关闭侧按同一集合也不会关它
+
 ## v1.33.0（2026-11-28，已发布（2026-12-01））
 
 **一句话**：v1.33「找回闭环」——忘记密码 / 重置密码（扩展内 6 位验证码）+「最近使用」排序档 + 批量恢复成功提示追加「想反复使用？恢复前先锁定」。
