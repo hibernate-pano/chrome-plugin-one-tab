@@ -340,21 +340,68 @@ export class TabManager {
         targetWindowId === undefined
           ? tabs
           : tabs.filter(tab => tab.windowId === targetWindowId);
-      const managerTabs = await this.getExistingTabManagerTabs(targetWindowId);
-      const managerTabIdsInScope = new Set(
-        managerTabs
-          .filter(tab => tab.id !== undefined)
-          // 没有 windowId 时 query 是跨窗口的 ⇒ 只认本次这批标签里的管理页。
-          .filter(
-            tab =>
-              targetWindowId !== undefined ||
-              windowTabs.some(candidate => candidate.id === tab.id)
-          )
-          .map(tab => tab.id as number)
+
+      // ── 管理页 id：query 失败不许把「保存成功」说成失败（评审 S4）────────
+      // 本段在**落盘之后**：抛出去会被外层 catch 报「保存标签页时发生错误」，
+      // 而会话其实已经写进去了 ⇒ 用户重试 ⇒ 重复会话。
+      // 失败时退回「按 URL 前缀从本批里认出管理页」，宁可不关，不改保存结论。
+      let managerTabIdsInScope: Set<number>;
+      try {
+        const managerTabs = await this.getExistingTabManagerTabs(targetWindowId);
+        managerTabIdsInScope = new Set(
+          managerTabs
+            .filter(tab => tab.id !== undefined)
+            // 没有 windowId 时 query 是跨窗口的 ⇒ 只认本次这批标签里的管理页。
+            .filter(
+              tab =>
+                targetWindowId !== undefined ||
+                windowTabs.some(candidate => candidate.id === tab.id)
+            )
+            .map(tab => tab.id as number)
+        );
+      } catch (error) {
+        logWarn('查询已打开的管理页失败，按 URL 前缀识别管理页（宁可不关）:', error);
+        const managerPageUrl = this.getExtensionUrl();
+        managerTabIdsInScope = new Set(
+          windowTabs
+            .filter(tab => tab.id !== undefined)
+            .filter(tab =>
+              [tab.url, tab.pendingUrl].some(
+                url => typeof url === 'string' && url.startsWith(managerPageUrl)
+              )
+            )
+            .map(tab => tab.id as number)
+        );
+      }
+
+      // ── 窗口实况（评审 B2）────────────────────────────────────────────────
+      // 传进来的 `tabs` 可能只是整窗的一部分：右键「保存其他标签」传的是
+      // 「全窗 − 当前活动标签」。此时这批全部可关，但窗口并不会空 ⇒
+      // 只按本批判空窗会多开一个 chrome://newtab，且这条路径不打开管理页、
+      // 没人回收 ⇒ 用户窗口里凭空多一个空白页。
+      const batchTabIds = new Set(
+        windowTabs
+          .map(tab => tab.id)
+          .filter((id): id is number => id !== undefined)
       );
+      const survivingTabIds = new Set<number>();
+      if (targetWindowId !== undefined) {
+        try {
+          const liveTabs = await chrome.tabs.query({ windowId: targetWindowId });
+          for (const tab of liveTabs) {
+            if (tab.id !== undefined && !batchTabIds.has(tab.id)) {
+              survivingTabIds.add(tab.id);
+            }
+          }
+        } catch (error) {
+          logWarn('查询窗口实况失败，占位判据退回按本批计算:', error);
+        }
+      }
+
       const closePlan = planSaveAllClose(windowTabs, {
         includePinned: collectPinnedTabs,
         managerTabIds: managerTabIdsInScope,
+        survivingTabIds,
       });
       const tabIdsToClose = closePlan.tabIdsToClose;
 

@@ -354,6 +354,82 @@ describe('图标点击路径的终态：只剩管理页', () => {
   });
 });
 
+describe('评审返工：本批之外的标签 / 无 id 标签 / 固定占位', () => {
+  it('B2 本批之外还有活动页 ⇒ 关完不会空窗，一次 create 都不该有', async () => {
+    const active = makeTab(1, 'https://active.example.com/');
+    const a = makeTab(2, 'https://example.com/a');
+    const b = makeTab(3, 'https://example.com/b');
+    const handles = installChromeMock([active, a, b]);
+    const { tabManager } = await import('@/background/TabManager');
+
+    const summary = await tabManager.saveAllTabs([a, b]);
+
+    assert.ok(summary);
+    assert.equal(
+      handles.created.length,
+      0,
+      '右键「保存其他标签」传的是「全窗 − 活动页」：活动页还在，窗口不会空 ⇒ 不能新建占位'
+    );
+    assert.deepEqual(handles.windowTabs().map(tab => tab.id), [1], '活动页留在原地');
+    assert.deepEqual(handles.removedIds.flat(), [2, 3]);
+  });
+
+  it('S1 批里有一个没有 id 的标签 ⇒ 它不进 remove 列表，其余照常关', async () => {
+    const orphan = makeTab(9, 'https://orphan.example.com/');
+    orphan.id = undefined;
+    const tabs = [
+      makeTab(1, 'https://example.com/1'),
+      orphan,
+      makeTab(2, 'https://example.com/2'),
+    ];
+    const handles = installChromeMock(tabs);
+    const { tabManager } = await import('@/background/TabManager');
+
+    await tabManager.saveAllTabs(tabs);
+
+    assert.deepEqual(
+      handles.removedIds.flat(),
+      [1, 2],
+      '没有 id 的标签判不准 ⇒ 不关（进 remove 列表只会得到一次无效 id）'
+    );
+    assert.deepEqual(
+      handles.windowTabs().map(tab => tab.url),
+      ['https://orphan.example.com/'],
+      '没有 id 的标签仍在窗口里'
+    );
+  });
+
+  it('S2 占位是固定标签页（collectPinnedTabs=false）⇒ 不回收、也不进 remove 列表', async () => {
+    const http = makeTab(1, 'https://example.com/1');
+    const pinnedNewTab = makeTab(2, 'chrome://newtab/', { pinned: true });
+    const handles = installChromeMock([http, pinnedNewTab], { collectPinnedTabs: false });
+    const { tabManager } = await import('@/background/TabManager');
+    const { runIconClick } = await import('@/background/iconClickAction');
+    const closed: number[] = [];
+
+    await runIconClick(
+      { windowId: WINDOW_ID },
+      {
+        queryTabs: async () => handles.currentTabs(),
+        countCollectableTabs: async () => 1,
+        saveAllTabs: tabs => tabManager.saveAllTabs(tabs),
+        openTabManager: async () => {
+          handles.addTab(makeTab(500, MANAGER_URL));
+        },
+        closeTab: async tabId => {
+          closed.push(tabId);
+          await handles.closeTab(tabId);
+        },
+        notify: async () => { /* noop */ },
+      }
+    );
+
+    assert.deepEqual(closed, [], 'pinned 占位不归图标路径回收 —— 错关 = 丢');
+    assert.deepEqual(handles.removedIds.flat(), [1], 'pinned 占位也不进 remove 列表');
+    assert.deepEqual(handles.windowTabs().map(tab => tab.id), [2, 500], 'pinned 占位仍在原处');
+  });
+});
+
 describe('固定标签页语义不变', () => {
   it('collectPinnedTabs=false ⇒ pinned 既不在保存结果里、也不在 remove 的 id 里', async () => {
     const pinned = makeTab(1, 'https://pinned.example.com/', { pinned: true });
