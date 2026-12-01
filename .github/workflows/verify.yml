@@ -93,9 +93,20 @@ jobs:
     #   · anon key = **运行时生成的假 JWT**（形态合法、不可用）——
     #     真实密钥只存在于 ~/.config/tapstack/env（**仓库之外**），**绝不进仓库**。
     #
-    # 桩值**两道闸都会过**（产物闸只要求 key ≥ 100 字符，桩 JWT 是 179 字符
-    # ⇒ 形态合法）。⇒ 桩值只够让 CI 的构建跑通，**绝不能用来发版**；
-    # 真正的防线是「发版只能用 ~/.config/tapstack/env 里的真 key」。
+    # 桩值带 `TAPSTACK_CI_STUB_DO_NOT_USE` 标记（写在 JWT 的**签名段**）：
+    # 形态仍是三段 `eyJ…` JWT、长度仍过闸 ⇒ CI 照常能构建；
+    # 但**出包闸门见到这串标记就拒绝出包**（package-extension.js 调
+    # `checkSupabaseConfigInArtifacts`）⇒ 发版机误把桩配置写进
+    # ~/.config/tapstack/env 时，出包直接失败（fail-closed）。
+    #
+    # ⚠️ 为什么标记落在签名段而不是字面前缀（如 `ci-stub-…`）：
+    # 构建期闸门 `checkSupabaseEnv` 要求 key 必须 `eyJ` / `sb_` 开头，
+    # 字面前缀会让**每次 push 的 CI 都构建失败**。而标记只含 base64url
+    # 合法字符（`A-Z a-z 0-9 - _`）⇒ 三段结构不变、肉眼可 grep。
+    #
+    # 分工：`verify.yml` 只跑 build / test / validate / check:bundle，
+    # **从不跑 `pnpm package`** ⇒ 产物闸只在发版机出包时执行。
+    # 构建期允许桩、出包期拒绝桩。
     #
     # 桩配置写成**文件**并用 TAPSTACK_ENV_FILE 指过去，而不是塞进 $GITHUB_ENV ——
     # 目的是让 CI 与本机走**同一条读取路径**（scripts/lib/tapstackEnv.mjs）：
@@ -112,7 +123,7 @@ jobs:
         run: |
           node -e "
           const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
-          const jwt = [b64({alg:'HS256',typ:'JWT'}), b64({sub:'ci-stub',role:'anon',note:'ci-stub-only-not-a-real-key'}), b64('ci-stub-signature-only-not-a-real-key')].join('.');
+          const jwt = [b64({alg:'HS256',typ:'JWT'}), b64({sub:'ci-stub',role:'anon',note:'ci-stub-only-not-a-real-key',iss:'tapstack-ci-stub'}), 'TAPSTACK_CI_STUB_DO_NOT_USE'.padEnd(32,'_')].join('.');
           console.log('VITE_SUPABASE_URL=https://reccclnaxadbuccsrwmg.supabase.co');
           console.log('VITE_SUPABASE_ANON_KEY=' + jwt);
           " > "$RUNNER_TEMP/tapstack.env"

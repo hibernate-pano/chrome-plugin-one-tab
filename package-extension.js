@@ -97,15 +97,25 @@ try {
     );
   }
   console.log('✅ 产物里已内联 Supabase 配置（登录可用）');
+  // ⚠️ 这道闸还负责拦 CI 桩 key（`TAPSTACK_CI_STUB_DO_NOT_USE` 标记）：
+  //    构建期允许桩、出包期拒绝桩 —— 分工与理由见 scripts/lib/supabaseBuildGate.mjs 文件头。
 
   // 5. 创建zip文件
   console.log('🔄 正在创建zip文件...');
 
   // 改用 execFileSync + 数组参数：DIST_DIR/OUTPUT_FILE 即使将来改为外部输入，
   // 也不会被 shell 解析为额外 token，从模式上消除命令注入风险。
+  //
+  // ⚠️ `.htaccess` 必须排除：Vite 会把 `public/.htaccess`（Apache 的 favicon
+  //    重写规则，331 B）原样拷进 `dist/`，而 Chrome 扩展里它**毫无意义**
+  //    （Chrome 不读 Apache 配置）⇒ 上架包里夹带一个服务器配置文件。
+  //    这里保留 `public/.htaccess` 本身（静态站还在用它），只在出包时排掉。
+  //    排除模式用 `*.htaccess` 而不是 `.htaccess`：zip 的 `-x` 模式是**通配匹配
+  //    归档内路径**，`*.htaccess` 同时覆盖 `dist/.htaccess` 与任意子目录下的
+  //    同名文件（实测见 tests/guards/packageExcludesHtaccess.test.ts）。
   execFileSync(
     'zip',
-    ['-r', OUTPUT_FILE, '.', '-x', '*.DS_Store', '*.git*'],
+    ['-r', OUTPUT_FILE, '.', '-x', '*.DS_Store', '*.git*', '*.htaccess'],
     { cwd: DIST_DIR, stdio: 'inherit' }
   );
 

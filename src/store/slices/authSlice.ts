@@ -438,6 +438,14 @@ export type ResetFailureCode =
   | 'password_same'
   /** 提交时网络失败。 */
   | 'reset_network'
+  /**
+   * 「已验证」记忆证明的那个会话，已经不是当前会话（跨窗口 / 同窗口换了账号）。
+   *
+   * 2026-12-01（安全检查第 3 条）：这一档**必须拒绝**，不许退回 verifyOtp ——
+   * 一次性码已被消费，再验只会回 `otp_expired`；更不许直接调 `updateUser` ——
+   * 那会把**另一个账号**的密码改掉。⇒ 让用户重新获取验证码。
+   */
+  | 'reset_session_changed'
   /** 重置失败（其它）。 */
   | 'reset_failed';
 
@@ -493,6 +501,11 @@ const RESET_FAILURE_NOTICES: Record<ResetFailureCode, ResetFailureNotice> = {
   },
   password_same: { title: '新密码不能与当前密码相同', message: '请换一个没用过的密码。' },
   reset_network: { title: '重置失败', message: '网络连接失败，请检查网络后重试。' },
+  reset_session_changed: {
+    title: '登录状态已变化',
+    message:
+      '检测到登录账号已改变（可能是在另一个窗口登录了别的账号）。请重新获取验证码后再设置新密码。',
+  },
   reset_failed: { title: '重置失败', message: '操作失败，请稍后重试。' },
 };
 
@@ -611,6 +624,48 @@ const selectVerifiedRecovery = (state: unknown): VerifiedRecovery | null => {
 };
 
 /**
+ * 当前会话属于谁（三态；**读不到 ≠ 没有会话**）。
+ *
+ * 2026-12-01（安全检查第 3 条）：跳码判据原先只看「记忆里的 (邮箱, 验证码)」，
+ * 完全不看**当前会话是谁**。而 auth-js 的会话存在 `chrome.storage.local`
+ * （popup 与 SW 共用同一个 key）⇒ 另一个窗口登录账号 B 会顶掉账号 A 的会话，
+ * 窗口 A 里那次「跳过 verifyOtp」的 `updateUser` 就作用在 **B 的会话**上
+ * ⇒ B 的密码被改。这不是恶意用户才有的路径，同一个人两个账号就能触发。
+ *
+ * ⇒ 跳码前必须核对账号绑定。读会话**只走唯一入口**
+ * `facade.readSessionSafely`（裸调 `auth.getSession()` 在云端故障时会被 SDK
+ * 删掉会话、并拖 25 秒，见 `utils/supabase/sessionRead.ts` 文件头）。
+ *
+ * ⚠️ `unknown` 与 `none` 都**不算**「绑定成立」：无法证明 ⇒ 退回重新验证
+ * （fail-closed：宁可多验一次，也不改错账号）。
+ */
+type CurrentSessionAccount =
+  | { kind: 'known'; userId: string; userEmail: string | null }
+  | { kind: 'none' }
+  | { kind: 'unknown' };
+
+const readCurrentSessionAccount = async (
+  facade: SupabaseFacadeModule,
+): Promise<CurrentSessionAccount> => {
+  try {
+    const { data: sessionData, error: sessionError } = await facade.readSessionSafely(
+      () => facade.auth.getSession(),
+      '读取会话',
+    );
+    if (sessionError) return { kind: 'unknown' };
+    const session = sessionData?.session ?? null;
+    if (!session) return { kind: 'none' };
+    const user = session.user;
+    if (!user?.id) return { kind: 'unknown' };
+    return { kind: 'known', userId: user.id, userEmail: user.email ?? null };
+  } catch (err) {
+    // 云端不可用 / 超时 / 通道断了 ⇒ 不知道是谁 ⇒ 不许跳码。
+    logWarn('[auth] 读取当前会话失败（按「无法证明账号绑定」处理）:', err);
+    return { kind: 'unknown' };
+  }
+};
+
+/**
  * 提交重置：验证码 → 恢复会话 → 设新密码。
  *
  * ── 顺序为什么不能反 ─────────────────────────────────────────────────────
@@ -641,12 +696,38 @@ export const submitPasswordReset = createAsyncThunk<
     // ① 验证码 → 恢复会话（通过时 SDK 已建立并持久化会话）——只在**还没验过**
     //    这一对 (邮箱, 验证码) 时做（理由见上面的函数注释）。
     const remembered = selectVerifiedRecovery(getState());
-    const alreadyVerified =
+    const rememberedHit =
       remembered !== null && remembered.email === email && remembered.code === code;
+
+    // ①-a 账号绑定核对（2026-12-01 安全检查第 3 条）：记忆只证明「某个会话
+    //     曾经验过这对码」，**不证明当前会话是那个账号**。会话存在
+    //     `chrome.storage.local` 的同一个 key 里 ⇒ 另一个窗口登录别的账号
+    //     会把它顶掉，而 `updateUser` 作用的是**当前**会话。
+    //     三态处置（见 `readCurrentSessionAccount` 的注释）：
+    //       · 当前会话就是记忆里的账号 ⇒ 可以跳码（重试不撞 otp_expired）；
+    //       · 当前会话是**别的**账号 ⇒ 拒绝：不验码、不改密码；
+    //       · 读不到 / 读失败 / 记忆里没有 userId ⇒ 无法证明 ⇒ 不跳码，走老路。
+    let alreadyVerified = false;
+    let boundAccountEmail: string | null = null;
+    if (rememberedHit && remembered.userId) {
+      const current = await readCurrentSessionAccount(await loadSupabaseFacade());
+      if (current.kind === 'known') {
+        if (current.userId !== remembered.userId) {
+          logWarn(
+            '[auth] 重置密码中止：当前会话与「已验证」记忆不是同一个账号',
+            `会话=${current.userId}`,
+            `记忆=${remembered.userId}`,
+          );
+          return rejectWithValue({ code: 'reset_session_changed' });
+        }
+        alreadyVerified = true;
+        boundAccountEmail = current.userEmail ?? remembered.userEmail;
+      }
+    }
 
     let verifiedAccount: { id: string; email: string | null } | null =
       alreadyVerified && remembered && remembered.userId
-        ? { id: remembered.userId, email: remembered.userEmail }
+        ? { id: remembered.userId, email: boundAccountEmail }
         : null;
 
     if (!alreadyVerified) {
@@ -656,6 +737,17 @@ export const submitPasswordReset = createAsyncThunk<
         return rejectWithValue({ code: classifyVerifyResetFailure(verified.error) });
       }
       const verifiedUser = verified.data?.user ?? null;
+      // ①-b 邮箱一致性（同上第 3 条）：表单里的邮箱必须就是刚验出来的账号。
+      //      不一致 ⇒ 拒绝，且**不调** `updateUser` —— 否则改的是验证码所属
+      //      那个账号的密码，而不是用户以为的那个。
+      if (verifiedUser && verifiedUser.email && verifiedUser.email.toLowerCase() !== email.trim().toLowerCase()) {
+        logWarn(
+          '[auth] 重置密码中止：验证码所属账号与表单邮箱不一致',
+          `账号=${verifiedUser.email}`,
+          `表单=${email}`,
+        );
+        return rejectWithValue({ code: 'reset_session_changed' });
+      }
       verifiedAccount = verifiedUser
         ? { id: verifiedUser.id, email: verifiedUser.email ?? null }
         : null;

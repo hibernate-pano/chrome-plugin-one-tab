@@ -32,6 +32,29 @@
 // ⚠️ 额外加一条**长度下限**：真 key 是 208 字符的 JWT，而被脱敏/被截断的
 // 值（占位符、掩码）长度只有 13–55 ⇒ 形态对但长度不对，一样是**没配好**。
 // 这一条正是本次事故能溜过去的原因：光看「非空」不够。
+//
+// ⚠️ 两个函数都**不抛异常**，只返回 `{ ok, problems }`。失败动作在**调用方**：
+//   · `vite.config.ts` 拿到 `ok === false` 后 `throw new Error('构建中止：…')`；
+//   · `package-extension.js` 拿到 `ok === false` 后拒绝出包（非 0 退出）。
+//   读这段的人别去闸门函数里找抛错点 —— 那里没有，硬断言在调用方。
+//
+// ── 两道闸的分工（**别合并成一道**）──────────────────────────────────────
+//   · checkSupabaseEnv（**构建期**，vite.config.ts 调）：**允许** CI 桩 key ——
+//     CI 本来就用桩 key 构建，这里拒桩 = 每次 push 全红。
+//   · checkSupabaseConfigInArtifacts（**出包期**，package-extension.js 调）：
+//     **拒绝**带 `TAPSTACK_CI_STUB_DO_NOT_USE` 标记的 key —— 桩包发出去 =
+//     线上全员登录失败。
+// ⇒ 一句话：**构建期允许桩、出包期拒绝桩。**
+//   给构建期加「拒桩」判据是把 CI 弄红的最常见写法（判据是 `eyJ`/`sb_` 前缀，
+//   桩 key 满足它），不要加；要拦桩只有出包期这一处。
+//
+// ⚠️ 为什么标记落在**签名段**而不是字面前缀（2026-12-01，安全检查第 4 条）：
+// `ci-stub-…` 这类前缀不满足 `eyJ` / `sb_` 判据 ⇒ 构建期闸门当场判红 ⇒
+// CI 一次都构建不了。而真 key 是 208 字符的三段 JWT，桩 key 是 179 字符的
+// 三段 JWT ⇒ **形态上不可区分**。⇒ 标记必须落在 base64url 合法字符集内
+// （`A-Z a-z 0-9 - _`）、同时肉眼可 grep：把第三段换成字面量
+// `TAPSTACK_CI_STUB_DO_NOT_USE`（右侧补 `_` 到 32 字符）。
+// 于是这串字面量原样出现在产物文本 / 构建日志 / 任何打印 key 的地方。
 
 /** URL 至少要像这么长才算「像样的 URL」。 */
 const MIN_URL_LENGTH = 20;
@@ -41,6 +64,29 @@ const MIN_JWT_LENGTH = 100;
 
 /** 新式 publishable/secret key 的长度下限（`sb_publishable_…` 形态）。 */
 const MIN_SB_KEY_LENGTH = 40;
+
+/**
+ * CI 桩 key 的**显式标记**（2026-12-01，安全检查第 4 条）。
+ *
+ * 桩 key 与真 key **形态不可区分**（都是三段 `eyJ…` JWT，长度都过闸）⇒
+ * 光看形态拦不住「把桩配置写到发版机上」。⇒ 让桩 key 自己带一串字面量，
+ * 它原样出现在产物文本里 ⇒ 出包闸门一眼可辨、可 grep、可断言。
+ *
+ * ⚠️ 只在 base64url 合法字符集内（`A-Z a-z 0-9 - _`）：带 `-` 以外的
+ * 标点会让 JWT 段不是合法 base64url，闸门（以及任何解码器）会先炸。
+ */
+export const CI_STUB_MARKER = 'TAPSTACK_CI_STUB_DO_NOT_USE';
+
+/**
+ * 这个 key 是不是 CI 桩 key（纯函数，给测试与出包闸共用）。
+ *
+ * ⚠️ 只看**字面标记**，不看形态：形态上桩 key 与真 key 没有区别。
+ * 判据故意做成「包含标记」而不是「签名段等于标记」—— 桩 key 换了生成
+ * 方式（比如改用 `sb_publishable_…` 形态）时，只要仍带这串字面量就照样拦。
+ */
+export function isCiStubKey(key) {
+  return typeof key === 'string' && key.includes(CI_STUB_MARKER);
+}
 
 /**
  * 本产品**唯一该连**的 Supabase 项目地址。
@@ -65,9 +111,15 @@ function normalizeUrl(url) {
 }
 
 /**
- * 检查配置形态。
+ * 检查配置形态（**构建期**）。
+ *
+ * ⚠️ 这里**故意允许** CI 桩 key（带 `TAPSTACK_CI_STUB_DO_NOT_USE` 标记的
+ * 三段 JWT）：CI 就是拿桩 key 构建的，这里拒桩 = 每次 push 全红。
+ * 拒桩只在出包闸 {@link checkSupabaseConfigInArtifacts} 那一处做 ——
+ * 构建期允许桩、出包期拒绝桩，两道闸分工不同，别合并。
  *
  * 纯函数：同样的两个字符串 ⇒ 同样的结论（无 IO、无时钟、无随机）。
+ * 本函数**不抛异常**：失败动作在调用方（vite.config.ts 拿到 `ok === false` 后抛）。
  */
 export function checkSupabaseEnv(url, key) {
   const problems = [];
@@ -118,14 +170,20 @@ export function checkSupabaseEnv(url, key) {
 }
 
 /**
- * 从产物文本里找内联的 Supabase 配置。
+ * 从产物文本里找内联的 Supabase 配置（**出包期**）。
+ *
+ * ⚠️ 这里**必须拒绝**带 `TAPSTACK_CI_STUB_DO_NOT_USE` 标记的 key：
+ * 桩包发出去 = 线上全员登录失败（1.32.0 事故的同款后果）。
+ * 构建期那道闸（{@link checkSupabaseEnv}）则**允许**桩 —— 那是 CI 构建的
+ * 前提条件，两道闸分工不同，别合并。
  *
  * 纯函数：给定一批产物文本 ⇒ 结论。
  *
  * 判据：产物里必须**同时**出现
  *   · **本产品的**项目地址（`EXPECTED_PROJECT_URL`，精确匹配，不接受别的 *.supabase.co）；
- *   · 一个完整形态的 key（`eyJ…` 三段且够长，或 `sb_…`）。
- * 两者缺一 ⇒ 产物缺配置 ⇒ 不能出包。
+ *   · 一个完整形态的 key（`eyJ…` 三段且够长，或 `sb_…`），**且不带桩标记**。
+ * 两者缺一 ⇒ 产物缺配置 ⇒ 不能出包。本函数**不抛异常**：失败动作在调用方
+ * （package-extension.js 拿到 `ok === false` 后拒绝出包）。
  */
 export function checkSupabaseConfigInArtifacts(texts) {
   const problems = [];
@@ -153,6 +211,18 @@ export function checkSupabaseConfigInArtifacts(texts) {
     );
   } else if (jwt && jwt[0].length < MIN_JWT_LENGTH) {
     problems.push(`产物里的 key 只有 ${jwt[0].length} 字符：像是被脱敏/被截断的值`);
+  }
+
+  // CI 桩 key ⇒ **拒绝出包**（2026-12-01，安全检查第 4 条）。
+  // 桩 key 与真 key 形态不可区分（都是三段 eyJ JWT、都过长度闸）⇒
+  // 只有这串字面标记能分辨。判据落在**全文**而不只是匹配到的 key：
+  // 标记出现在产物里任何一处（被拆开拼接、被日志打印、落在别的文件）
+  // 都说明这次构建用的是桩配置。
+  if (isCiStubKey(all)) {
+    problems.push(
+      `产物里出现 CI 桩 key 标记（${CI_STUB_MARKER}）：` +
+        '这是 CI 用的假 key，不能出包 —— 发版机请改用 ~/.config/tapstack/env 里的真 key'
+    );
   }
 
   return { ok: problems.length === 0, problems };

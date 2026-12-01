@@ -31,6 +31,8 @@ import { fileURLToPath } from 'node:url';
 import {
   checkSupabaseEnv,
   checkSupabaseConfigInArtifacts,
+  isCiStubKey,
+  CI_STUB_MARKER,
 } from '../scripts/lib/supabaseBuildGate.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,6 +40,23 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** 一个形态合法的桩 key（真 key 是 208 字符的 JWT）。 */
 const GOOD_KEY =
   'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoxOTAwMDAwMDAwfQ.ciBuildOnlyDummySignatureNotARealKey_0000000000000000000000000';
+
+/**
+ * CI 桩 key（**与 `verify.yml` 生成的形状逐字对齐**）：三段 JWT、第三段是
+ * 字面标记右侧补 `_` 到 32 字符。形态与真 key 不可区分 —— 这正是要标记的理由。
+ */
+const b64url = (value: string | object) =>
+  Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
+const CI_STUB_KEY = [
+  b64url({ alg: 'HS256', typ: 'JWT' }),
+  b64url({
+    sub: 'ci-stub',
+    role: 'anon',
+    note: 'ci-stub-only-not-a-real-key',
+    iss: 'tapstack-ci-stub',
+  }),
+  CI_STUB_MARKER.padEnd(32, '_'),
+].join('.');
 
 describe('闸门判据：配置形态', () => {
   it('缺 URL ⇒ 判红', () => {
@@ -123,6 +142,64 @@ describe('闸门判据：产物内联', () => {
       `const u="https://reccclnaxadbuccsrwmg.supabase.co";const k="${GOOD_KEY}";`,
     ]);
     assert.equal(r.ok, true, r.problems.join('；'));
+  });
+});
+
+/**
+ * CI 桩 key 的显式标记（2026-12-01，安全检查第 4 条）。
+ *
+ * ── 为什么需要它 ────────────────────────────────────────────────────────
+ * 桩 key 与真 key **形态不可区分**（都是三段 `eyJ…` JWT、长度都过闸）⇒
+ * 「把桩配置写到发版机上」这件事，靠形态判据永远发现不了，而后果与 1.32.0
+ * 事故同款：线上全员登录失败。
+ * ⇒ 让桩 key 自己带一串字面量（落在签名段，仍在 base64url 字符集内），
+ *   出包闸门见到就拒绝。
+ *
+ * ── 两道闸的分工（这条用例同时钉两边）──────────────────────────────────
+ * **构建期允许桩**（CI 就是拿桩 key 构建的，拒桩 = 每次 push 全红）；
+ * **出包期拒绝桩**。注释写反、或代码改错边，下面这条就红。
+ */
+describe('CI 桩 key：构建期放行、出包期拒绝', () => {
+  it('同一个桩 key：构建期放行，出包期判红', () => {
+    const url = 'https://reccclnaxadbuccsrwmg.supabase.co';
+
+    // 构建期：桩 key 必须能过闸，否则 CI 一次都构建不了。
+    const buildGate = checkSupabaseEnv(url, CI_STUB_KEY);
+    assert.equal(
+      buildGate.ok,
+      true,
+      `构建期闸门不许拒桩（拒了 CI 全红）：${buildGate.problems.join('；')}`,
+    );
+
+    // 出包期：同一个 key 进产物 ⇒ 拒绝出包。
+    const packGate = checkSupabaseConfigInArtifacts([`const u="${url}";const k="${CI_STUB_KEY}";`]);
+    assert.equal(
+      packGate.ok,
+      false,
+      '带 CI 桩标记的 key 出现在产物里必须拒绝出包（桩包发出去 = 线上全员登录失败）',
+    );
+  });
+
+  it('桩 key 的形态与真 key 一致（三段、≥100 字符）⇒ 只能靠标记分辨', () => {
+    assert.equal(CI_STUB_KEY.split('.').length, 3);
+    assert.ok(CI_STUB_KEY.length >= 100, `桩 key 只有 ${CI_STUB_KEY.length} 字符`);
+    assert.ok(CI_STUB_KEY.startsWith('eyJ'));
+  });
+
+  it('isCiStubKey：认出带标记的 key，不误伤真 key', () => {
+    assert.equal(isCiStubKey(CI_STUB_KEY), true);
+    assert.equal(isCiStubKey(GOOD_KEY), false);
+    assert.equal(isCiStubKey(''), false);
+    assert.equal(isCiStubKey(undefined), false);
+  });
+
+  it('产物里只有桩标记、没有别的坏配置 ⇒ 仍判红（标记优先于形态）', () => {
+    const r = checkSupabaseConfigInArtifacts([
+      `const u="https://reccclnaxadbuccsrwmg.supabase.co";const k="${CI_STUB_KEY}";`,
+      'console.log("built with ci stub");',
+    ]);
+    assert.equal(r.ok, false);
+    assert.match(r.problems.join('；'), /CI 桩|假 key/);
   });
 });
 

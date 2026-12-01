@@ -108,6 +108,20 @@ describe('CI: 跑齐开发机的四道门', () => {
   });
 });
 
+describe('CI: 桩 Supabase 配置必须自带显式标记', () => {
+  it('生成的桩 key 带 TAPSTACK_CI_STUB_DO_NOT_USE（出包闸门据此拒桩）', () => {
+    // 桩 key 与真 key 形态不可区分（都是三段 eyJ JWT、都过长度闸）⇒
+    // 只有这串字面标记能分辨「CI 用的假 key」与「发版用的真 key」。
+    // 它在**非注释行**里 ⇒ 真的会被写进 $RUNNER_TEMP/tapstack.env。
+    assert.match(live, /TAPSTACK_CI_STUB_DO_NOT_USE/);
+    // 标记必须落在 JWT 的第三段（签名位）：换了位置会破坏三段结构。
+    const stubStep = steps.find((s) => s.includes('TAPSTACK_CI_STUB_DO_NOT_USE'));
+    assert.ok(stubStep, '找不到生成桩 key 的步骤');
+    assert.match(stubStep, /padEnd\(32,\s*'_'\)/, '标记右侧必须补 _ 到 32 字符');
+    assert.match(stubStep, /\.join\('\.'\)/, '标记必须作为第三段拼进三段 JWT');
+  });
+});
+
 describe('CI: 不该出现的东西', () => {
   it('不跑 e2e', () => {
     assert.ok(!/pnpm e2e|run-e2e\.mjs/.test(live), 'e2e 需要 headed Chrome + 真实凭据 + 写线上库，不能进 CI');

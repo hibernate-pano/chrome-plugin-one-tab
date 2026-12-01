@@ -40,6 +40,8 @@ interface FakeResponses {
   item?: Endpoint;
   publish?: Endpoint;
   upload?: Endpoint;
+  /** GET v2 publishers/<pub>/items/<id>:fetchStatus —— 守候脚本末尾那次 status 复核 */
+  v2?: Endpoint;
 }
 
 interface RunResult {
@@ -86,6 +88,7 @@ case "$url" in
   *oauth2.googleapis.com/token*) printf '{"access_token":"fake-token"}\\n200' ;;
   *upload/chromewebstore*) printf '%s\\n%s' "$FAKE_UPLOAD_BODY" "$FAKE_UPLOAD_STATUS" ;;
   */publish) printf '%s\\n%s' "$FAKE_PUBLISH_BODY" "$FAKE_PUBLISH_STATUS" ;;
+  *:fetchStatus) printf '%s\\n%s' "$FAKE_V2_BODY" "$FAKE_V2_STATUS" ;;
   */items/*) printf '%s\\n%s' "$FAKE_ITEM_BODY" "$FAKE_ITEM_STATUS" ;;
   *) printf '{}\\n200' ;;
 esac
@@ -110,6 +113,11 @@ esac
     CWS_CLIENT_SECRET: 'test-secret',
     CWS_REFRESH_TOKEN: 'test-refresh',
     CWS_ITEM_ID: 'test-item-id',
+    // ⚠️ 必须**显式**给（不能靠 ambient env 决定）：
+    // status 子命令缺 CWS_PUBLISHER_ID 时不会发 v2 请求 ⇒ 这台机器上是否 export
+    // 过它会改变守候脚本看到的输出，用例就不再确定。给假值即可
+    // （守候脚本只按 crxVersion 复核草稿，v2 只影响「会不会多出一条 URL」）。
+    CWS_PUBLISHER_ID: 'test-publisher-id',
     FAKE_LOG: callLog,
     ZIP: zipPath,
     EXPECT_SHA: opts.expectSha ?? realSha,
@@ -122,6 +130,14 @@ esac
     FAKE_PUBLISH_STATUS: String(fake.publish?.status ?? 200),
     FAKE_UPLOAD_BODY: fake.upload?.body ?? '{}',
     FAKE_UPLOAD_STATUS: String(fake.upload?.status ?? 200),
+    FAKE_V2_BODY: fake.v2?.body ?? JSON.stringify({
+      itemId: 'test-item-id',
+      publishedItemRevisionStatus: {
+        state: 'PUBLISHED',
+        distributionChannels: [{ deployPercentage: 100, crxVersion: '1.27.0' }],
+      },
+    }),
+    FAKE_V2_STATUS: String(fake.v2?.status ?? 200),
   };
   // 只有显式传 null 才表示「不给 EXPECT_SHA」（默认给真实 sha）。
   if (opts.expectSha === null) delete env.EXPECT_SHA;
@@ -146,7 +162,15 @@ function readCalls(logPath: string): string[] {
   return readFileSync(logPath, 'utf8').split('\n').filter(Boolean);
 }
 
-const publishCalls = (r: RunResult) => r.called.filter((u) => u.includes('/publish')).length;
+// ⚠️ 必须 endsWith('/publish')，不能 includes('/publish')：
+// v2 的 status URL 是 …/v2/**publishers**/<PUB>/items/<ID>:fetchStatus，
+// 而 '/publish' 正是 '/publishers' 的前缀 ⇒ includes 会把每次 status 数成一次 publish。
+// （2026-12-01 真机踩到：status 接上 v2 后这个计数从 1 变 2，三条用例假红。）
+const publishCalls = (r: RunResult) => r.called.filter((u) => u.endsWith('/publish')).length;
+// 已核：uploadCalls 没有同类问题 —— upload 端点 URL 是
+// https://www.googleapis.com/upload/chromewebstore/v1.1/items/<ID>，
+// 而 v2（/v2/publishers/…）与 publish（…/items/<ID>/publish）都不含
+// 'upload/chromewebstore' 这个子串，撞不上。
 const uploadCalls = (r: RunResult) => r.called.filter((u) => u.includes('upload/chromewebstore')).length;
 
 describe('守候脚本：不得虚报、不得空提交', () => {

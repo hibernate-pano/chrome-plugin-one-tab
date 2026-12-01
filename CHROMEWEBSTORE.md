@@ -192,6 +192,9 @@
 > `<strong>`/`<b>` 计数均为 0，字面 `**` 也都是 0 ⇒ 商店确实不吃 markdown。
 > ⇒ **以后粘文案前必须先去掉 markdown 标记**（`store-listing-judge.mjs` 的判据
 > 不查这一点，它只查「说的是不是真话」）。
+> ✅ **2026-12-01 起这一步已自动化**：`node scripts/store-listing-audit.mjs --print-text`
+> 直接输出剥好的纯文本（只剥成对记号，孤立 `*` 如 `*.github.com` 原样保留），
+> 体检路径还有残留闸（有残留 ⇒ exit 3 并报位置）⇒ **不再需要手工去掉**。
 >
 > ⚠️ **云端仍是 402**（2026-10-25 复测生产库 `reccclnaxadbuccsrwmg.supabase.co`
 > 的 `/auth/v1/health` 与 `/rest/v1/tab_groups` 均回 402
@@ -343,10 +346,14 @@ TapStack
 **Detailed Description** [REQUIRED]
 <!-- 用户视角，禁提实现细节（API/框架/代码模式）。中英双语用 --- 分隔。
      ⚠️ 这里的 `**` 是**给人读的强调**，商店不认 —— 商店描述框是**纯文本**，
-     粘进后台前必须先去掉所有 `**`（2026-10-25 实测：抽查 uBlock Origin /
+     粘进后台时记号会原样显示（2026-10-25 实测：抽查 uBlock Origin /
      AdBlock / GoFullPage 三个线上条目，描述块里 <strong>/<b> 计数均为 0）。
-     取纯文本：node scripts/store-listing-audit.mjs --print-text 之后
-     再过一遍 `s.replace(/\*\*(.+?)\*\*/g, '$1')`。 -->
+     ✅ 剥离已自动化（2026-12-01）：`node scripts/store-listing-audit.mjs --print-text`
+     直接输出**纯文本**（成对的 `**粗**` / `*斜*` / `_斜_` / `` `代码` `` 被剥掉，
+     孤立的 `*` 如 `*.github.com` 原样保留）⇒ **不要再手工 `s.replace(...)`**，
+     手工正则会把 `*.github.com` 的星号一起删掉（那就把真话改坏了）。
+     体检路径（不带 --print-text）还会再查一遍残留：有记号残留 ⇒ exit 3 并指出
+     行:列位置，要人改源文件，**不自动抹平**。 -->
 
 TapStack 把你当前浏览器窗口里的所有标签页保存为一个会话，**并把窗口腾空**（保存即关闭），随时找回、随时恢复，不让标签页堆积成灾难。
 
@@ -375,7 +382,7 @@ TapStack 把你当前浏览器窗口里的所有标签页保存为一个会话�
 
 TapStack saves every tab in your current window as a named session **and clears the window** (saving is a cut), so you can find and restore your work later — no more tab pileups.
 
-*The extension's interface is currently in Simplified Chinese only.*
+The extension's interface is currently in Simplified Chinese only.
 
 Key features:
 · One-click save: **clicking the extension icon** always opens the tab manager — if the window has tabs that can be saved, they are turned into a session **and closed** (the window goes blank right away — that is the whole idea of “save & close”); if there is nothing to save, the manager simply opens, so the icon is never a no-op. Shortcuts: Ctrl+Shift+S (Cmd+Shift+S on macOS) saves the whole window and closes it, Alt+Shift+S saves all tabs and closes them, Alt+S saves the current tab and closes it. You can also use the button at the top of the page, or right-click the extension icon to save the current tab or the other tabs in the window. Pinned tabs are not saved by default (changeable in settings); browser internal pages (settings, extension pages, …) are never saved; **local file addresses (`file://`) are saved as-is** (dropping them would silently lose PDFs and papers), but browsers do not let extensions open local files — those tabs are **kept as a record only**, and tapping one still says it cannot be opened on this device

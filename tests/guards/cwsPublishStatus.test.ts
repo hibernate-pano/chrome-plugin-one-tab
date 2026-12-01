@@ -59,6 +59,8 @@ interface FakeResponses {
   publish?: Endpoint;
   /** PUT upload/.../items/{id} —— 上传 */
   upload?: Endpoint;
+  /** GET v2 publishers/<pub>/items/{id}:fetchStatus —— 服务端状态（status 的主证据） */
+  v2?: Endpoint;
 }
 
 interface RunResult {
@@ -72,13 +74,20 @@ interface RunResult {
 /**
  * 跑一次脚本子命令，用假 curl 按 URL 回放指定回包。
  *
- * 假 curl 的 URL 分派（顺序要紧：upload/publish 的 URL 都含 /items/）：
+ * 假 curl 的 URL 分派（顺序要紧：upload/publish/v2 的 URL 都含 /items/）：
  *   1. oauth2.googleapis.com/token → access_token
  *   2. upload/chromewebstore      → 上传回包
  *   3. publish 结尾               → 提交审核回包
- *   4. items 中间                 → 草稿回包
+ *   4. `:fetchStatus` 结尾        → v2 服务端状态回包（**必须排在 items 之前**：
+ *      v2 的 URL 同样含 /items/，落到下一条就变成「v2 查询拿到草稿回包」）
+ *   5. items 中间                 → 草稿回包
  */
-function runScript(cmd: string, args: string[], fake: FakeResponses): RunResult {
+function runScript(
+  cmd: string,
+  args: string[],
+  fake: FakeResponses,
+  opts: { omitPublisherId?: boolean; v2CurlFails?: boolean } = {},
+): RunResult {
   const dir = mkdtempSync(join(tmpdir(), 'cws-fake-curl-'));
   const fakeCurl = join(dir, 'curl');
   const callLog = join(dir, 'calls.log');
@@ -95,6 +104,7 @@ case "$url" in
   *oauth2.googleapis.com/token*) printf '{"access_token":"fake-token"}\\n200' ;;
   *upload/chromewebstore*) printf '%s\\n%s' "$FAKE_UPLOAD_BODY" "$FAKE_UPLOAD_STATUS" ;;
   */publish) printf '%s\\n%s' "$FAKE_PUBLISH_BODY" "$FAKE_PUBLISH_STATUS" ;;
+  *:fetchStatus) if [ "$FAKE_V2_CURL_FAILS" = "1" ]; then echo "curl: (7) Failed to connect" >&2; exit 7; fi; printf '%s\\n%s' "$FAKE_V2_BODY" "$FAKE_V2_STATUS" ;;
   */items/*) printf '%s\\n%s' "$FAKE_ITEM_BODY" "$FAKE_ITEM_STATUS" ;;
   *) printf '{}\\n200' ;;
 esac
@@ -113,6 +123,11 @@ esac
         CWS_CLIENT_SECRET: 'test-secret',
         CWS_REFRESH_TOKEN: 'test-refresh',
         CWS_ITEM_ID: 'test-item-id',
+        // 真机来源是 ~/.config/mcp/mcp.json 的 cws-mcp env 块；测试里给假值即可
+        // （v2 URL 形状本身由 called[] 断言）。
+        // ⚠️ 必须显式给 ''（而不是省略键）：env 是 `...process.env` 展开的，
+        //    本机若已 export CWS_PUBLISHER_ID，省略键就等于「没缺」——用例会假绿。
+        CWS_PUBLISHER_ID: opts.omitPublisherId ? '' : 'test-publisher-id',
         FAKE_LOG: callLog,
         FAKE_ITEM_BODY: fake.item?.body ?? '{}',
         FAKE_ITEM_STATUS: String(fake.item?.status ?? 200),
@@ -120,6 +135,9 @@ esac
         FAKE_PUBLISH_STATUS: String(fake.publish?.status ?? 200),
         FAKE_UPLOAD_BODY: fake.upload?.body ?? '{}',
         FAKE_UPLOAD_STATUS: String(fake.upload?.status ?? 200),
+        FAKE_V2_BODY: fake.v2?.body ?? '{}',
+        FAKE_V2_STATUS: String(fake.v2?.status ?? 200),
+        FAKE_V2_CURL_FAILS: opts.v2CurlFails ? '1' : '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -214,28 +232,203 @@ describe('发版结果自证：脚本不得假绿', () => {
   });
 
   // ── status ────────────────────────────────────────────────────────────────
+  //
+  // 判据（2026-11-30 真机实测）：服务端 v2 `:fetchStatus` 是主证据。
+  //   · 完整回包（published + submitted）      ⇒ exit 0，两段都打印
+  //   · 只有 published（无在审版本时的真形状） ⇒ exit 0，说明「无在审版本」
+  //   · 两者都没有 / 缺 published / 请求失败   ⇒ exit 非 0
+  //   · 缺 CWS_PUBLISHER_ID                    ⇒ exit 非 0，说清缺什么
+  // ⚠️ 失败用例还要断言输出**不含**「无在审版本」：
+  //   只断言退出码拦不住「报错了但顺带说了句无在审版本」——
+  //   那种输出比单纯报错更糟，它把「不知道」说成了「没有」。
 
-  it('status：查询成功 ⇒ exit 0 且说清草稿状态', () => {
+  /**
+   * 真机形状（2026-11-30 实测）：1.33.0 已 100% 发布、无在审版本 ⇒
+   * 服务端不返回 submittedItemRevisionStatus 键；crxVersion 嵌在
+   * distributionChannels[] 里（不是 revisionStatus 顶层）。
+   */
+  const V2_PUBLISHED_ONLY = {
+    itemId: 'test-item-id',
+    name: 'publishers/test-publisher-id/items/test-item-id',
+    publicKey: 'pubkey',
+    publishedItemRevisionStatus: {
+      state: 'PUBLISHED',
+      distributionChannels: [{ deployPercentage: 100, crxVersion: '1.33.0' }],
+    },
+  };
+  const V2_FULL = {
+    ...V2_PUBLISHED_ONLY,
+    submittedItemRevisionStatus: {
+      state: 'PENDING_REVIEW',
+      distributionChannels: [{ deployPercentage: 100, crxVersion: '1.34.0' }],
+    },
+  };
+  const draft = { crxVersion: '1.33.0', uploadState: 'NOT_FOUND' };
+
+  it('status：完整回包（published + submitted）⇒ exit 0，两段都打印', () => {
     const r = runScript('status', [], {
-      item: { body: JSON.stringify({ crxVersion: '1.27.0', uploadState: 'SUCCESS' }), status: 200 },
+      v2: { body: JSON.stringify(V2_FULL), status: 200 },
+      item: { body: JSON.stringify(draft), status: 200 },
     });
     assert.equal(r.code, 0, `应 exit 0，实际 ${r.code}；err=${r.err}`);
-    assert.match(r.out, /crxVersion=1\.27\.0/, '成功时应报出草稿版本');
-    assert.match(r.out, /uploadState=SUCCESS/, '成功时应报出上传状态');
+    assert.match(r.out, /线上（published）：state=PUBLISHED\s+分发=100% 1\.33\.0/, '应打印线上版本与分发比例');
+    assert.match(r.out, /在审（submitted）：state=PENDING_REVIEW\s+分发=100% 1\.34\.0/, '应打印在审版本');
+    assert.match(r.out, /state=PENDING_REVIEW/, '应打印在审状态');
+    assert.doesNotMatch(r.out, /无在审版本/, '有在审版本时不许说「无在审版本」');
   });
 
-  it('status：HTTP 401 ⇒ 必须 exit 1（原来这个分支完全不看退出码）', () => {
+  it('status：只有 publishedItemRevisionStatus（真机形状）⇒ exit 0，输出含「无在审版本」', () => {
     const r = runScript('status', [], {
+      v2: { body: JSON.stringify(V2_PUBLISHED_ONLY), status: 200 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assert.equal(r.code, 0, `应 exit 0，实际 ${r.code}；err=${r.err}`);
+    assert.match(r.out, /线上（published）：state=PUBLISHED\s+分发=100% 1\.33\.0/, '应打印线上版本');
+    assert.match(r.out, /无在审版本/, 'submitted 缺是「当前无在审版本」，必须说出来');
+  });
+
+  it('status：v2 URL 形状必须是 publishers/<PUB>/items/<ID>:fetchStatus（publisher 段 + :fetchStatus 缺一不可）', () => {
+    const r = runScript('status', [], {
+      v2: { body: JSON.stringify(V2_PUBLISHED_ONLY), status: 200 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    const v2Calls = r.called.filter((u) => u.includes('chromewebstore.googleapis.com'));
+    assert.equal(v2Calls.length, 1, `应恰好发出一次 v2 请求，实际 ${v2Calls.length}：${v2Calls.join(', ')}`);
+    assert.equal(
+      v2Calls[0],
+      'https://chromewebstore.googleapis.com/v2/publishers/test-publisher-id/items/test-item-id:fetchStatus',
+      'v2 URL 必须带 publishers/<PUB> 段**且**以 :fetchStatus 结尾 —— 少一样真机就 404',
+    );
+  });
+
+  it('status：v2 返回 404 ⇒ 必须明确报「拿不到状态」并 exit 非 0', () => {
+    const r = runScript('status', [], {
+      v2: { body: JSON.stringify({ error: { code: 404, message: 'Requested entity was not found.' } }), status: 404 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assertCleanFailure(r, /拿不到状态/, 'v2 HTTP 404');
+    assert.match(r.err, /404/, '要说清是 404');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '查不到 ≠ 无在审版本，绝不许这么说');
+  });
+
+  it('status：v2 返回 401 ⇒ 必须明确报「拿不到状态」并 exit 非 0', () => {
+    const r = runScript('status', [], {
+      v2: { body: JSON.stringify({ error: { code: 401, message: 'Invalid Credentials' } }), status: 401 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assertCleanFailure(r, /拿不到状态/, 'v2 HTTP 401');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '查不到 ≠ 无在审版本');
+  });
+
+  it('status：v2 返回 500 ⇒ 必须明确报「拿不到状态」并 exit 非 0', () => {
+    const r = runScript('status', [], {
+      v2: { body: 'oops', status: 500 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assertCleanFailure(r, /拿不到状态/, 'v2 HTTP 500');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '查不到 ≠ 无在审版本');
+  });
+
+  it('status：v2 请求本身抛错（网络/代理没开）⇒ exit 非 0，且输出不含「无在审版本」', () => {
+    // 本机 Clash 127.0.0.1:7897 没开时的真实形状：curl 非零退出。
+    // 这一条的关键是「不含」：报错了却顺带说一句「无在审版本」，
+    // 等于把「不知道」说成「没有」，比单纯报错更糟。
+    const r = runScript(
+      'status',
+      [],
+      { item: { body: JSON.stringify(draft), status: 200 } },
+      { v2CurlFails: true },
+    );
+    assert.notEqual(r.code, 0, `v2 请求失败必须 exit 非 0，实际 ${r.code}`);
+    assert.match(r.err, /拿不到状态/, '必须明确说拿不到状态');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '查不到 ≠ 无在审版本，绝不许这么说');
+  });
+
+  it('status：v2 回包不是 JSON ⇒ exit 非 0', () => {
+    const r = runScript('status', [], {
+      v2: { body: '<html>gateway</html>', status: 200 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assert.notEqual(r.code, 0, `非 JSON 回包必须 exit 非 0，实际 ${r.code}`);
+    assert.match(r.err, /拿不到状态/, '必须明确说拿不到状态');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '查不到 ≠ 无在审版本');
+  });
+
+  it('status：v2 回包里缺 publishedItemRevisionStatus ⇒ 查询不完整，exit 非 0', () => {
+    const r = runScript('status', [], {
+      v2: {
+        body: JSON.stringify({
+          itemId: 'test-item-id',
+          submittedItemRevisionStatus: {
+            state: 'PENDING_REVIEW',
+            distributionChannels: [{ deployPercentage: 100, crxVersion: '1.34.0' }],
+          },
+        }),
+        status: 200,
+      },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assert.notEqual(r.code, 0, `缺 published 必须 exit 非 0，实际 ${r.code}`);
+    assert.match(r.err, /publishedItemRevisionStatus/, '报错要点名缺哪个字段');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '查询不完整 ≠ 无在审版本');
+  });
+
+  it('status：v2 两段都缺（空回包）⇒ 查询不完整，exit 非 0', () => {
+    const r = runScript('status', [], {
+      v2: { body: '{}', status: 200 },
+      item: { body: JSON.stringify(draft), status: 200 },
+    });
+    assert.notEqual(r.code, 0, `两段都缺必须 exit 非 0，实际 ${r.code}`);
+    assert.match(r.err, /publishedItemRevisionStatus/, '报错要点名缺哪个字段');
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '两段都缺 ≠ 无在审版本');
+  });
+
+  it('status：缺 CWS_PUBLISHER_ID ⇒ exit 非 0 并说清缺什么（不许静默只打草稿字段）', () => {
+    const r = runScript(
+      'status',
+      [],
+      {
+        v2: { body: JSON.stringify(V2_PUBLISHED_ONLY), status: 200 },
+        item: { body: JSON.stringify(draft), status: 200 },
+      },
+      { omitPublisherId: true },
+    );
+    assert.notEqual(r.code, 0, `缺 CWS_PUBLISHER_ID 必须 exit 非 0，实际 ${r.code}`);
+    assert.match(r.err, /CWS_PUBLISHER_ID/, '报错要点名缺哪个 env');
+    assert.equal(
+      r.called.filter((u) => u.includes('chromewebstore.googleapis.com')).length,
+      0,
+      '没有 publisher id 就不该发出 v2 请求（URL 会是 /publishers//items/…）',
+    );
+    assert.doesNotMatch(r.out + r.err, /无在审版本/, '没查 ≠ 无在审版本');
+  });
+
+  it('status：v2 正常时仍然打印草稿字段，并标清它是草稿', () => {
+    const r = runScript('status', [], {
+      v2: { body: JSON.stringify(V2_PUBLISHED_ONLY), status: 200 },
+      item: { body: JSON.stringify({ crxVersion: '1.33.0', uploadState: 'SUCCESS' }), status: 200 },
+    });
+    assert.equal(r.code, 0, `应 exit 0，实际 ${r.code}；err=${r.err}`);
+    assert.match(r.out, /crxVersion=1\.33\.0/, '草稿版本仍要打（守候脚本靠它复核）');
+    assert.match(r.out, /uploadState=SUCCESS/, '草稿 uploadState 仍要打');
+    assert.match(r.out, /草稿信息/, '必须标清这段是草稿信息，不是商店状态');
+    assert.match(r.out, /以服务端 v2 :fetchStatus 为准/, '口径要打出来');
+  });
+
+  it('status：v1.1 草稿查询 HTTP 401 ⇒ 必须 exit 1（既有行为，不能被 v2 挤掉）', () => {
+    const r = runScript('status', [], {
+      v2: { body: JSON.stringify(V2_PUBLISHED_ONLY), status: 200 },
       item: { body: JSON.stringify({ error: { code: 401, message: 'Invalid Credentials' } }), status: 401 },
     });
-    assertCleanFailure(r, /HTTP 401/, 'HTTP 401');
+    assertCleanFailure(r, /HTTP 401/, '草稿 HTTP 401');
   });
 
-  it('status：HTTP 500 ⇒ 必须 exit 1', () => {
+  it('status：v1.1 草稿查询 HTTP 500 ⇒ 必须 exit 1', () => {
     const r = runScript('status', [], {
+      v2: { body: JSON.stringify(V2_PUBLISHED_ONLY), status: 200 },
       item: { body: 'oops', status: 500 },
     });
-    assertCleanFailure(r, /HTTP 500/, 'HTTP 500');
+    assertCleanFailure(r, /HTTP 500/, '草稿 HTTP 500');
   });
 
   // ── publish ───────────────────────────────────────────────────────────────
@@ -291,7 +484,7 @@ describe('发版结果自证：脚本不得假绿', () => {
     assertCleanFailure(r, /期望发布的版本/, '不带期望版本');
     assert.doesNotMatch(r.out, /已提交审核/, '没给版本时绝不能打印「已提交审核」');
     assert.equal(
-      r.called.filter((u) => u.includes('/publish')).length,
+      r.called.filter((u) => u.endsWith('/publish')).length,
       0,
       '没给期望版本时不该向商店发出 publish 请求',
     );
@@ -311,7 +504,7 @@ describe('发版结果自证：脚本不得假绿', () => {
       publish: { body: JSON.stringify({ status: ['OK'], statusDetail: ['OK.'] }), status: 200 },
     });
     assert.equal(r.code, 0, `应 exit 0，实际 ${r.code}；err=${r.err}`);
-    assert.equal(r.called.filter((u) => u.includes('/publish')).length, 1, '应当发出一次 publish 请求');
+    assert.equal(r.called.filter((u) => u.endsWith('/publish')).length, 1, '应当发出一次 publish 请求');
     assert.match(r.out, /已提交审核/, '商店说 OK 时应报出「已提交审核」');
   });
 
@@ -321,7 +514,7 @@ describe('发版结果自证：脚本不得假绿', () => {
       publish: { body: JSON.stringify({ status: ['OK'] }), status: 200 },
     });
     assertCleanFailure(r, /FAILURE/, '草稿上传失败');
-    assert.equal(r.called.filter((u) => u.includes('/publish')).length, 0, '不该发出 publish 请求');
+    assert.equal(r.called.filter((u) => u.endsWith('/publish')).length, 0, '不该发出 publish 请求');
   });
 
   it('publish：商店还在处理上一次上传（uploadState=IN_PROGRESS）⇒ 必须 exit 1', () => {
@@ -330,7 +523,7 @@ describe('发版结果自证：脚本不得假绿', () => {
       publish: { body: JSON.stringify({ status: ['OK'] }), status: 200 },
     });
     assertCleanFailure(r, /IN_PROGRESS/, '上传还在处理中');
-    assert.equal(r.called.filter((u) => u.includes('/publish')).length, 0, '不该发出 publish 请求');
+    assert.equal(r.called.filter((u) => u.endsWith('/publish')).length, 0, '不该发出 publish 请求');
   });
 
   it('publish：给的期望版本与草稿版本不符 ⇒ 必须 exit 1，且不该发出 publish', () => {
@@ -339,7 +532,7 @@ describe('发版结果自证：脚本不得假绿', () => {
       publish: { body: JSON.stringify({ status: ['OK'] }), status: 200 },
     });
     assertCleanFailure(r, /1\.26\.1/, '版本不符');
-    assert.equal(r.called.filter((u) => u.includes('/publish')).length, 0, '不该发出 publish 请求');
+    assert.equal(r.called.filter((u) => u.endsWith('/publish')).length, 0, '不该发出 publish 请求');
   });
 
   it('publish：期望版本与草稿版本一致 ⇒ 照常提交（别把版本核对做成永远拦）', () => {
@@ -348,7 +541,7 @@ describe('发版结果自证：脚本不得假绿', () => {
       publish: { body: JSON.stringify({ status: ['OK'] }), status: 200 },
     });
     assert.equal(r.code, 0, `应 exit 0，实际 ${r.code}；err=${r.err}`);
-    assert.equal(r.called.filter((u) => u.includes('/publish')).length, 1, '应当发出一次 publish 请求');
+    assert.equal(r.called.filter((u) => u.endsWith('/publish')).length, 1, '应当发出一次 publish 请求');
   });
 
   it('publish：发布前自检拿不到草稿状态（HTTP 500）⇒ 必须 exit 1，且不该发出 publish', () => {
@@ -357,6 +550,6 @@ describe('发版结果自证：脚本不得假绿', () => {
       publish: { body: JSON.stringify({ status: ['OK'] }), status: 200 },
     });
     assertCleanFailure(r, /HTTP 500/, '发布前自检失败');
-    assert.equal(r.called.filter((u) => u.includes('/publish')).length, 0, '不该发出 publish 请求');
+    assert.equal(r.called.filter((u) => u.endsWith('/publish')).length, 0, '不该发出 publish 请求');
   });
 });
