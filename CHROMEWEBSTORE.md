@@ -320,9 +320,14 @@
 > **体检命令**：`node scripts/store-listing-audit.mjs`（抓公开页 → 按它**自己声称的版本**
 > 逐条核对 → 打印该粘的内容；`--print-text` 只打印待粘文案）。
 > **守卫**：`tests/guards/storeListingLiveMatchesRepo.test.ts`（判据 + 真实线上快照的
-> 检测力 + 在线棘轮 + 台账版本核对）。已知欠账记在
-> `tests/fixtures/store-listing-live-baseline.json`；**改好之后删掉那个文件**，
-> 守卫会自动升级成「线上必须零违规」。
+> 检测力 + 在线棘轮 + 台账版本核对）。已知欠账原先记在
+> `tests/fixtures/store-listing-live-baseline.json`；**该账本已于 2026-12-01 清空删除**
+> （线上文案 0 违规后按它自己的说明删掉），守卫自此是「线上必须零违规」。
+> ⚠️ **该守卫的在线半（4 处）断网时会直接 `t.skip`，不会红**
+> （`tests/guards/storeListingLiveMatchesRepo.test.ts:428/441/483/530`）——
+> 也就是「线上必须零违规」**只在有网环境里真的执行**。CI 无网或本机没网时它是安静跳过的，
+> **别以为 CI 会兜住这一条**；改过商店文案后，要在有网时手动跑
+> `node scripts/store-listing-audit.mjs` 复核。
 
 ## Store Listing
 
