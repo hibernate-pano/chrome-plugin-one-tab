@@ -82,7 +82,12 @@ const makeTab = (
  */
 function installChromeMock(
   initialTabs: chrome.tabs.Tab[],
-  options: { removeOnly?: number; collectPinnedTabs?: boolean } = {}
+  options: {
+    removeOnly?: number;
+    collectPinnedTabs?: boolean;
+    /** 让「查询已打开管理页」这一步抛错（评审 S4）。 */
+    managerQueryThrows?: boolean;
+  } = {}
 ) {
   const windowTabs = [...initialTabs];
   const created: CreatedTab[] = [];
@@ -144,6 +149,9 @@ function installChromeMock(
     },
     tabs: {
       async query(filter: QueryFilter) {
+        if (options.managerQueryThrows && filter.url) {
+          throw new Error('manager query failed');
+        }
         let result = windowTabs.slice();
         if (typeof filter.windowId === 'number') {
           result = result.filter(tab => tab.windowId === filter.windowId);
@@ -397,6 +405,28 @@ describe('评审返工：本批之外的标签 / 无 id 标签 / 固定占位', 
       ['https://orphan.example.com/'],
       '没有 id 的标签仍在窗口里'
     );
+  });
+
+  it('S4 管理页 query 抛错 ⇒ 保存仍报成功，不弹「保存失败」', async () => {
+    const tabs = [makeTab(1, 'https://example.com/1'), makeTab(2, MANAGER_URL)];
+    const handles = installChromeMock(tabs, { managerQueryThrows: true });
+    const { tabManager } = await import('@/background/TabManager');
+
+    const summary = await tabManager.saveAllTabs(tabs);
+
+    assert.ok(summary, '会话已经落盘 ⇒ 不能因为「查管理页」失败就抛成保存失败');
+    assert.equal(summary.savedCount, 1);
+    assert.equal(
+      handles.notifications.filter(call => /保存失败/.test(call.message ?? '')).length,
+      0,
+      '不许谎报保存失败（用户会重试 ⇒ 重复会话）'
+    );
+    assert.deepEqual(
+      handles.removedIds.flat(),
+      [1],
+      '管理页 id 退回按 URL 前缀识别 ⇒ 仍然不关它（宁可不关）'
+    );
+    assert.ok(handles.windowTabs().some(tab => tab.id === 2), '管理页仍在');
   });
 
   it('S2 占位是固定标签页（collectPinnedTabs=false）⇒ 不回收、也不进 remove 列表', async () => {

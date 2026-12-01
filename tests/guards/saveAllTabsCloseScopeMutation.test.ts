@@ -8,6 +8,12 @@
  *   M2 占位退回无条件 create（不管窗口里有没有内部页）
  *      ⇒ 「已有内部页就复用」变红 —— 每保存一次多一个空白页。
  *   M3 等价改写（`needsPlaceholder === true`）⇒ 仍然全绿（钉行为，不钉长相）。
+ *   M4 占位判据退回「只按本批判空窗」（不看窗口实况，评审 B2）
+ *      ⇒ 「本批之外还有活动页」变红 —— 会多开一个空白页。
+ *   M5 删掉「没有 id 的标签不关」守卫（评审 S1）
+ *      ⇒ 无 id 用例变红 —— undefined 会进 remove 列表。
+ *   M6 `pinnedPlaceholder` 恒 false（评审 S2）
+ *      ⇒ 固定占位用例变红 —— 会把用户 pin 的占位页回收掉。
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +29,20 @@ const SOURCE = 'src/background/TabManager.ts';
 const CLOSE_PLAN = `      const closePlan = planSaveAllClose(windowTabs, {
         includePinned: collectPinnedTabs,
         managerTabIds: managerTabIdsInScope,
+        survivingTabIds,
       });`;
+
+const FILTERS = 'src/domain/tabGroup/filters.ts';
+
+const SURVIVING_CHECK = '  const survivingCount = options.survivingTabIds?.size ?? 0;';
+const SURVIVING_CHECK_OLD = '  const survivingCount = 0; // 变异：只按本批判空窗';
+
+const ID_GUARD = '    if (tab.id === undefined) continue;';
+const ID_GUARD_OLD = '    // 变异：删掉「没有 id 的标签不关」守卫';
+
+const PINNED_PLACEHOLDER = `      const pinnedPlaceholder =
+        closePlan.placeholderTab?.pinned === true && !collectPinnedTabs;`;
+const PINNED_PLACEHOLDER_FALSE = '      const pinnedPlaceholder = false;';
 
 /** 旧语义：只关「可保存」的标签（内部页永远不在名单里），且每次都新建占位。 */
 const CLOSE_PLAN_OLD = `      const closePlan = {
@@ -67,6 +86,54 @@ const cases: MutationCase[] = [
         mutate: source => {
           const next = source.replace(PLACEHOLDER_CONDITION, PLACEHOLDER_ALWAYS);
           assert.notEqual(next, source, 'M2 变异没有生效');
+          return next;
+        },
+      },
+    ],
+  },
+  {
+    name: 'M4 占位判据退回「只按本批判空窗」（评审 B2）',
+    testFile: GUARD,
+    expectRed: true,
+    expectedFailure: '不能新建占位',
+    targets: [
+      {
+        path: FILTERS,
+        mutate: source => {
+          const next = source.replace(SURVIVING_CHECK, SURVIVING_CHECK_OLD);
+          assert.notEqual(next, source, 'M4 变异没有生效');
+          return next;
+        },
+      },
+    ],
+  },
+  {
+    name: 'M5 删掉「没有 id 的标签不关」守卫（评审 S1）',
+    testFile: GUARD,
+    expectRed: true,
+    expectedFailure: '没有 id 的标签判不准',
+    targets: [
+      {
+        path: FILTERS,
+        mutate: source => {
+          const next = source.replace(ID_GUARD, ID_GUARD_OLD);
+          assert.notEqual(next, source, 'M5 变异没有生效');
+          return next;
+        },
+      },
+    ],
+  },
+  {
+    name: 'M6 pinnedPlaceholder 恒 false（评审 S2）',
+    testFile: GUARD,
+    expectRed: true,
+    expectedFailure: 'pinned 占位不归图标路径回收',
+    targets: [
+      {
+        path: SOURCE,
+        mutate: source => {
+          const next = source.replace(PINNED_PLACEHOLDER, PINNED_PLACEHOLDER_FALSE);
+          assert.notEqual(next, source, 'M6 变异没有生效');
           return next;
         },
       },

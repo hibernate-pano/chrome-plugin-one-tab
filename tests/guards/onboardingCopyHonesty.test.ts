@@ -635,8 +635,9 @@ describe('H-11 · 引导里不出现英文 Pinned', () => {
 
 describe('H-12 · 说清哪些标签**不会**被关闭', () => {
   it('（事实来源）固定标签页默认既不保存也不关闭', () => {
-    // 关闭用的是同一份过滤结果（TabManager.saveAllTabs 的 filterValidTabs
-    // 与 createTabGroupFromChromeTabs 用的是同一个 includePinned）。
+    // 保存与关闭两侧的固定标签页判据都来自同一个 includePinned
+    // （createTabGroupFromChromeTabs 与 planSaveAllClose 各用一次；关闭侧
+    // 不再复用保存侧的 filterValidTabs 结果，见 filters.planSaveAllClose）。
     assert.match(
       TAB_GROUP === '' ? '' : read('src/background/TabManager.ts'),
       /includePinned:\s*collectPinnedTabs/,
@@ -645,7 +646,7 @@ describe('H-12 · 说清哪些标签**不会**被关闭', () => {
     assert.match(STORAGE, /collectPinnedTabs:\s*false/, '固定标签页默认不收集');
   });
 
-  it('（事实来源）内部页面与危险 schema 被丢弃（既不保存也不关闭）', () => {
+  it('（事实来源）不可存的页面不保存；浏览器内部页在「保存并关闭」时会被腾空（留一个当占位）', () => {
     const filters = read('src/domain/tabGroup/filters.ts');
     assert.match(filters, /INTERNAL_URL_PREFIXES/, '内部页面的协议表没了');
     assert.match(filters, /chrome:\/\//, '内部页面表里必须含 chrome://');

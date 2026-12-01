@@ -187,6 +187,17 @@ export interface SaveAllClosePlanOptions {
    * 若只按前缀判就会被当占位/普通内部页关掉——而它是图标点击路径的**终点页**。
    */
   managerTabIds: ReadonlySet<number>;
+  /**
+   * 目标窗口里**不在本批 `tabs` 里**、关完之后仍会活着的标签 id
+   * （来自 `chrome.tabs.query({ windowId })` 的窗口实况）。
+   *
+   * ⚠️ 为什么必须有它：传进来的 `tabs` 不一定是整窗。右键「保存其他标签」
+   * 传的是「全窗 − 当前活动标签」⇒ 这批**全部可关**，但窗口并不会空。
+   * 只按批次判「关完是否空窗」会多开一个 `chrome://newtab`，而那条路径
+   * 不打开管理页、也没人回收它 ⇒ 用户窗口里凭空多一个空白页（2026-12-01
+   * 评审 B2，与 Jasper 报的症状同形）。
+   */
+  survivingTabIds?: ReadonlySet<number>;
 }
 
 export interface SaveAllClosePlan {
@@ -244,14 +255,19 @@ export const planSaveAllClose = (
   }
 
   // 需要新建占位的唯一情形：窗口里**一个内部页都没有**，这一轮确实有关闭动作，
-  // 且关完之后窗口里不会剩下任何标签 —— 否则 Chrome 会把空窗口整个关掉。
+  // 且关完之后**整窗**不会剩下任何标签 —— 否则 Chrome 会把空窗口整个关掉。
+  // 「整窗」= 本批可关的 + 本批之外仍活着的（survivingTabIds）。
   const closeSet = new Set(tabIdsToClose);
   const windowWouldBeEmpty =
     tabs.length > 0 && tabs.every(tab => tab.id !== undefined && closeSet.has(tab.id));
+  // 本批之外还有标签活着（例如「保存其他标签」时留下的当前活动页）⇒
+  // 窗口不会空，既不需要也不可能用占位去撑它。
+  const survivingCount = options.survivingTabIds?.size ?? 0;
   const needsPlaceholder =
     !hasManagerPage &&
     internalTabs.length === 0 &&
     windowWouldBeEmpty &&
+    survivingCount === 0 &&
     tabIdsToClose.length > 0;
 
   return { placeholderTab, needsPlaceholder, tabIdsToClose };
