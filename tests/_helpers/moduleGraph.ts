@@ -57,41 +57,69 @@ export function resolveModuleSpec(spec: string, fromFile: string): string | null
  * 不计入：`import type` / `export type` / `import { type X }`（编译后消失）。
  */
 export function runtimeImportSpecs(file: string): string[] {
+  // 去重投影（保留首次出现的顺序）—— 判定只在 `runtimeImportSpecsWithLines` 里写一遍，
+  // 两处各写一套的话，改了一处、另一处没改 ⇒ 守卫与其它判据对「什么算依赖」口径不一。
+  return [...new Set(runtimeImportSpecsWithLines(file).map(ref => ref.spec))];
+}
+
+/** 一条**运行时** import 说明符，以及它所在的行号。 */
+export interface RuntimeImportRef {
+  /** 模块说明符（原文）。 */
+  spec: string;
+  /** 语句起始行（1 起；指向 `import` / `export` 关键字那一行）。 */
+  line: number;
+}
+
+/**
+ * 与 `runtimeImportSpecs` **同一套判定**，但每条带上行号。
+ *
+ * 守卫的报错必须能指到「哪个文件、哪一行」—— 只说「这个文件 import 了 IO 层」，
+ * 修的人还得自己再找一遍（文件一长就会找错，或者顺手改到同名的另一处）。
+ */
+export function runtimeImportSpecsWithLines(file: string): RuntimeImportRef[] {
   const parsed = parseSource(file, readFileSync(file, 'utf8'));
   const sf = parsed.file;
-  const out = new Set<string>();
-
+  const out: RuntimeImportRef[] = [];
   for (const stmt of sf.statements) {
-    if (ts.isImportDeclaration(stmt)) {
-      if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue;
-      const clause = stmt.importClause;
-      // `import type { X } from '…'` ⇒ 类型导入，编译后消失。
-      if (clause && clause.isTypeOnly) continue;
-      // `import { type X, Y } from '…'` ⇒ 只有 Y 是运行时依赖。
-      if (clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-        const hasValue = clause.namedBindings.elements.some(el => !el.isTypeOnly);
-        if (!hasValue) continue;
-      }
-      out.add(stmt.moduleSpecifier.text);
-      continue;
-    }
-    if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier) {
-      if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue;
-      // `export type { X } from '…'` ⇒ 类型 re-export，编译后消失。
-      if (stmt.isTypeOnly) continue;
-      if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
-        const hasValue = stmt.exportClause.elements.some(el => !el.isTypeOnly);
-        if (!hasValue) continue;
-      }
-      out.add(stmt.moduleSpecifier.text);
-      continue;
-    }
-    if (ts.isImportEqualsDeclaration(stmt) && ts.isExternalModuleReference(stmt.moduleReference)) {
-      const expr = stmt.moduleReference.expression;
-      if (expr && ts.isStringLiteral(expr)) out.add(expr.text);
-    }
+    const spec = runtimeImportSpecOfStatement(stmt);
+    if (spec === null) continue;
+    out.push({
+      spec,
+      line: sf.getLineAndCharacterOfPosition(stmt.getStart(sf)).line + 1,
+    });
   }
-  return [...out];
+  return out;
+}
+
+/** 一条顶层语句的**运行时**模块说明符；不是运行时依赖 ⇒ null。 */
+function runtimeImportSpecOfStatement(stmt: ts.Statement): string | null {
+  if (ts.isImportDeclaration(stmt)) {
+    if (!ts.isStringLiteral(stmt.moduleSpecifier)) return null;
+    const clause = stmt.importClause;
+    // `import type { X } from '…'` ⇒ 类型导入，编译后消失。
+    if (clause && clause.isTypeOnly) return null;
+    // `import { type X, Y } from '…'` ⇒ 只有 Y 是运行时依赖。
+    if (clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      const hasValue = clause.namedBindings.elements.some(el => !el.isTypeOnly);
+      if (!hasValue) return null;
+    }
+    return stmt.moduleSpecifier.text;
+  }
+  if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier) {
+    if (!ts.isStringLiteral(stmt.moduleSpecifier)) return null;
+    // `export type { X } from '…'` ⇒ 类型 re-export，编译后消失。
+    if (stmt.isTypeOnly) return null;
+    if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+      const hasValue = stmt.exportClause.elements.some(el => !el.isTypeOnly);
+      if (!hasValue) return null;
+    }
+    return stmt.moduleSpecifier.text;
+  }
+  if (ts.isImportEqualsDeclaration(stmt) && ts.isExternalModuleReference(stmt.moduleReference)) {
+    const expr = stmt.moduleReference.expression;
+    if (expr && ts.isStringLiteral(expr)) return expr.text;
+  }
+  return null;
 }
 
 /**
