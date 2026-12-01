@@ -20,7 +20,23 @@
  *   node scripts/store-listing-audit.mjs --offline   # 用仓库里的真实快照体检
  *   node scripts/store-listing-audit.mjs --print-text # 只打印「该粘到后台的文案」
  *
- * 退出码：有违规 ⇒ 1；干净 ⇒ 0；连不上 ⇒ 2（环境问题，不算「通过」）。
+ * 退出码：有违规 ⇒ 1；干净 ⇒ 0；连不上 ⇒ 2（环境问题，不算「通过」）；
+ *         待粘贴文本里有 markdown 记号残留 ⇒ 3（要人看一眼，见下）。
+ *
+ * ── 生成阶段就剥掉 markdown（2026-12-01）──────────────────────────────────
+ *
+ * 商店描述框是**纯文本** ⇒ `**粗**` / `` `代码` `` 会被**原样显示**。以前靠人
+ * 粘之前手工 `s.replace(...)` 清一遍 —— 人手清 = 会漏、会忘、也会**清过头**
+ * （把 `*.github.com` 的星号一起删掉，就把真话改坏了）。
+ * ⇒ 现在剥离在**生成阶段**（`scripts/lib/storeListingMarkdown.mjs`），且判据
+ *   **保守**：只剥成对、闭合在词边界上的记号，孤立 `*` 一个字符都不动。
+ * ⇒ 体检路径还会**再查一遍残留**：有 ⇒ exit 3 并指出位置，**不自动抹平**
+ *   （自动抹平会把「判据写错了」伪装成「文案干净了」）。
+ *
+ * ⚠️ **对外约定**：把这个脚本复制到别的仓库时，**必须同时带走**
+ *   `tests/guards/storeListingMarkdownStrip.test.ts` 的三条判据
+ *   （只剥成对记号 / 残留就 fail / `*.example.com` 原样保留）。
+ *   不带测试的脚本复制 = 把同一个坑挖到第二个地方。
  */
 
 import { readFileSync } from 'node:fs';
@@ -33,6 +49,11 @@ import {
   extractRepoListing,
   judgeListing,
 } from './store-listing-judge.mjs';
+import {
+  describeMarker,
+  findResidualMarkers,
+  stripMarkdownEmphasis,
+} from './lib/storeListingMarkdown.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURE = resolve(ROOT, 'tests/fixtures/store-listing-live-2026-10-23.html');
@@ -57,21 +78,47 @@ async function fetchLive() {
 }
 
 function pasteable(repo) {
-  return [
+  const text = [
     '## Short Description',
     repo.shortDescription,
     '',
     '## Detailed Description',
     repo.detailedDescription,
   ].join('\n');
+  return stripMarkdownEmphasis(text);
+}
+
+/**
+ * 待粘贴文本里的记号残留 ⇒ 报出位置并 exit 3。
+ *
+ * ⚠️ **不自动抹平**：残留说明「源文件里有一处判据不认的强调记号」——
+ *   要么改源文件，要么改判据，两种都得**人拍板**。抹平会把两者都藏起来。
+ * ⚠️ 孤立 `*` 也算残留（`*.example.com` 是合理内容，但它必须被人**看见并确认**，
+ *   而不是悄悄通过）。当前文档应为 0。
+ */
+function assertNoResidualMarkers(text) {
+  const findings = findResidualMarkers(text);
+  if (findings.length === 0) return;
+  console.error('');
+  console.error(`✗ 待粘贴文本里还有 ${findings.length} 处 markdown 记号残留：`);
+  for (const f of findings) console.error(`    · ${describeMarker(text, f)}`);
+  console.error('');
+  console.error('  商店描述框是纯文本 ⇒ 这些记号会被原样显示。');
+  console.error('  修法：改 CHROMEWEBSTORE.md 的源文件（去掉记号，或把它写成判据认得的成对形式），');
+  console.error('  或改 scripts/lib/storeListingMarkdown.mjs 的判据 —— 不要靠手工抹平。');
+  process.exit(3);
 }
 
 const repo = extractRepoListing(read('CHROMEWEBSTORE.md'));
+const pasteableText = pasteable(repo);
 
 if (printTextOnly) {
-  process.stdout.write(pasteable(repo) + '\n');
+  process.stdout.write(pasteableText + '\n');
   process.exit(0);
 }
+
+// 体检路径：生成出的待粘贴文本必须先过残留闸（见 assertNoResidualMarkers）。
+assertNoResidualMarkers(pasteableText);
 
 const fetched = offline ? { kind: 'ok', body: readFileSync(FIXTURE, 'utf8') } : await fetchLive();
 
@@ -135,5 +182,5 @@ console.log('⚠️ 若线上版本还是 1.25.1，而文案里出现「撤销�
 console.log('   要么先发 1.26.0 再换文案，要么先把「撤销」那段摘掉。');
 console.log('');
 console.log('────────── 该粘到后台的内容 ──────────');
-console.log(pasteable(repo));
+console.log(pasteableText);
 process.exit(1);
