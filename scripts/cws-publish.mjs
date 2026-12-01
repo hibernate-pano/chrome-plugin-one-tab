@@ -1,11 +1,26 @@
 // Chrome Web Store 发布 CLI（upload / publish / status）。
 //
-// ⚠️ 凭证一律走 env（CWS_CLIENT_ID / CWS_CLIENT_SECRET / CWS_REFRESH_TOKEN），
-// 来源：~/.config/mcp/mcp.json 的 cws-mcp env 块；itemId 走 CWS_ITEM_ID env 或第二参数。
-// 凭证绝不写进本文件或仓库。
+// ⚠️ 凭证一律走 env（CWS_CLIENT_ID / CWS_CLIENT_SECRET / CWS_REFRESH_TOKEN；
+// 查服务端状态另需 CWS_PUBLISHER_ID），来源：~/.config/mcp/mcp.json 的 cws-mcp env 块；
+// itemId 走 CWS_ITEM_ID env 或第二参数。凭证绝不写进本文件或仓库。
 //
-// API 用 v1.1（www.googleapis.com）。踩坑记录（2026-09-26）：
-// - v2 端点（chromewebstore.googleapis.com/v2/...）对本凭证一律 404，别再试。
+// ── 端点：哪个 URL 形状是真的（2026-11-30 实测，别再凭猜）──────────────────
+//   GET https://chromewebstore.googleapis.com/v2/publishers/<PUB>/items/<ID>:fetchStatus
+//       ⇒ 200；**但 submittedItemRevisionStatus 只在有在审版本时才出现**（见下）
+//   GET https://chromewebstore.googleapis.com/v2/publishers/<PUB>/items/<ID>
+//       ⇒ 404（缺 `:fetchStatus`）
+//   GET https://chromewebstore.googleapis.com/v2/items/<ID>
+//       ⇒ 404（缺 publishers/<PUB> 段）
+//   GET https://www.googleapis.com/chromewebstore/v1.1/items/<ID>?projection=DRAFT
+//       ⇒ 200，但**只有草稿字段**（crxVersion / uploadState）——
+//         看不到线上版本，也看不到审核状态
+//   GET https://www.googleapis.com/chromewebstore/v1.1/items/<ID>:fetchStatus
+//       ⇒ 404（v1.1 根本没有这个动作，与凭据无关）
+//   ⇒ 2026-09-26 曾据此把「v2 不可用」记进本文件，是**误判**：404 的真因是
+//     **URL 形状缺了 publisher 段 / 缺了 `:fetchStatus`**，不是「这个 API 不支持」。
+//     别把「这个 URL 不对」误记成「这个 API 不存在」。
+//
+// v1.1 的其余踩坑记录（2026-09-26）：
 // - v1.1 的 status 必须 ?projection=DRAFT（裸 GET 返回 400 提示）；
 //   /projection/PROJECTION_* 子路径写法也是 404。
 // - upload 必须 curl -T <file>（文件模式）：--data-binary + execFileSync 参数会经
@@ -22,20 +37,67 @@
 //   publish（本次修好的脚本）→ 商店回 {"status":["OK"],"statusDetail":["OK."]}
 //   GET item?projection=DRAFT → {crxVersion:"1.28.3", uploadState:"NOT_FOUND"}（还是它）
 //
-// ⇒ item 上的 uploadState 在「草稿里正躺着刚上传好的包」时**也是 NOT_FOUND**
-//   （空草稿时同样是 NOT_FOUND ⇒ 这个字段区分不了两者）。
+// 2026-11-30 发 1.33.0 时同一形状又验了一次：
+//   upload 的**回包** uploadState="SUCCESS"；
+//   随后 GET item?projection=DRAFT 读到的 **item 字段** uploadState="NOT_FOUND"，
+//   而 crxVersion="1.33.0"（正是刚传上去的那一版）。
+//
+// ⇒ 判「包进没进草稿」**只看 crxVersion 是否等于目标版本**。
+//   uploadState 在「草稿里正躺着刚上传好的包」时仍然是 NOT_FOUND
+//   （空草稿时也是 NOT_FOUND ⇒ 它区分不了两者）⇒ 它在这个场景下**没有判别力**，
+//   **两边都不要拿它当闸门**：要求 SUCCESS 会把真发布拦下来，要求 NOT_FOUND
+//   则会把空草稿当成正常。
 //   ⇒ 「publish 前要求 uploadState === 'SUCCESS'」这条闸门**会把真发布拦下来**
 //     —— 2026-10-24 就被它拦了一次（草稿明明是 1.28.3，脚本却拒绝 publish）。
 //   ⇒ 改用 crxVersion 当闸门（草稿版本必须正是要发的那一版），且**期望版本必填**。
 //   守卫（tests/guards/cwsPublishStatus.test.ts）也改成回放**真机形状**
 //   （NOT_FOUND + 对的 crxVersion ⇒ 照常提交）。
 //
-// ⚠️ 另一个真机事实：**线上是哪个版本，只认商店公开页**（item API 只有 DRAFT 投影，
-//   拿不到线上版本）；审核通过前公开页不会变。
+// ⚠️ 不要把这套判据压缩成一句「uploadState SUCCESS 不等于进队列」——
+//   那句话会让人以为「uploadState 有时候能当判据」。它在这个场景没有判别力。
 //
-// 为什么用 curl 子进程而不是 fetch：本机出境请求走 Clash 代理最稳
-// （curl 原生认 HTTPS_PROXY；Node 22 fetch 需 NODE_USE_ENV_PROXY，属实验特性）。
-// execFileSync（非 execSync）过 mimosa 的包脚本审计。
+// ⚠️ 线上是哪个版本：**以 v2 `publishedItemRevisionStatus` 为准**（2026-11-30 实测
+//   能拿到线上版本与审核状态）。v1.1 的 DRAFT 投影拿不到线上版本；
+//   商店公开页只是 UI，落后于服务端（审核通过 ≠ 页面立刻更新）。
+//
+// ── 2026-11-30 实测：`:fetchStatus` 的**回包形状**（决定什么算「查询不完整」）──
+//
+//   unset HTTPS_PROXY 后 GET …/items/bbbpnccbclnnphchghpfmcjjfhigepbk:fetchStatus
+//   ⇒ HTTP 200，顶层键恰好是：
+//       itemId, name, publicKey, publishedItemRevisionStatus
+//   （此刻 1.33.0 已 100% 发布、**没有在审版本**）
+//   ⇒ 服务端在「没有在审版本」时**根本不返回 submittedItemRevisionStatus 这个键**。
+//
+//   而 publishedItemRevisionStatus **内部**是嵌套的（别按扁平字段猜）：
+//     { "state": "PUBLISHED",
+//       "distributionChannels": [ { "deployPercentage": 100, "crxVersion": "1.33.0" } ] }
+//   ⇒ 线上版本与分发比例都在 distributionChannels[] 里。
+//
+//   所以判据要分两层，不能一刀切「两个都得有」：
+//     · publishedItemRevisionStatus 缺        ⇒ **真的查询不完整** ⇒ exit 非 0
+//     · submittedItemRevisionStatus 缺        ⇒ 只是「当前无在审版本」⇒
+//                                              打印一行说明，**不判失败**
+//     · 回包不是 JSON / 连 published 都没有  ⇒ exit 非 0（无法自证）
+//     · 请求本身失败（404/401/5xx/网络/缺 CWS_PUBLISHER_ID）⇒ exit 非 0
+//   （把 submitted 缺失当失败，会把「已全量发布、没有在审版本」这个**正常**局面
+//    报成查询故障 —— 反过来也一样糟。）
+//
+// ── 通用判据（以后遇到别的接口复用这条，别再逐个拍脑袋）────────────────────
+// 「缺字段」只在**字段的存在性是协议契约**时才算失败。判之前先问：
+//   **这个字段在合法状态下会不会不出现？**
+//   会   ⇒ 缺失是**信息**不是错误（`submittedItemRevisionStatus`：没有在审版本时
+//          服务端就是不返回它）；
+//   不会 ⇒ 缺失是真异常（`publishedItemRevisionStatus`：线上版本恒有）。
+//
+// 这与 src/utils/supabase/sessionRead.ts 里那段是**同一个错**：
+// 「读会话失败 ≠ 没登录」—— 到了等待上限是「**不知道**」，不是「没登录」
+// （见 sessionRead.ts 的 SESSION_READ_DEADLINE_MS 注释）。
+// 那边把「不知道」当「没登录」会静默登出用户；这边把「不知道」当「没有在审版本」
+// 会让人以为查过了。两者都禁止：**「不知道」必须原样说出来**。
+//
+// 为什么用 curl 子进程而不是 fetch：本仓历史脚本都用 curl，且 `curl -T` 是唯一
+// 可靠的文件直传方式（见上）；**不是**因为要走代理 —— 恰恰相反，调 Google 前
+// 要把代理变量 unset 掉（见下）。execFileSync（非 execSync）过 mimosa 的包脚本审计。
 //
 // ── 2026-10-24 审计 REL-01：**HTTP 2xx 一律不等于「成功」** ──────────────────
 //
@@ -55,12 +117,29 @@
 //   守卫：tests/guards/cwsPublishStatus.test.ts（回放真实回包形状，断言退出码）。
 //
 // 用法：
-//   node scripts/cws-publish.mjs status                 # 查询草稿/线上状态
+//   node scripts/cws-publish.mjs status                 # 查服务端状态（v2 published/submitted）+ 草稿字段
 //   node scripts/cws-publish.mjs upload dist.zip        # 上传新包（覆盖草稿）
 //   node scripts/cws-publish.mjs publish <期望版本>      # 提交审核发布（版本必填）
 // 发版顺序：pnpm package → upload → publish → status 确认 PENDING_REVIEW。
 // ⚠️ publish 的「期望版本」建议给：它会核对草稿的 crxVersion，
 //    避免「草稿里还是上一版」被当成「这一版发出去了」。
+//
+// ⚠️ 提交时「过审后自动发布」是商店页面的**默认勾选**：
+//    v1.33.0 就因为默认勾选，**过审即 100% 全量发布**（2026-11-30 17:14 提审 → 20:54:53 上线，
+//    本次用时约 3 小时 40 分）。⚠️ 这只是本次实测值：CWS 审核时长不保证
+//    （提交对话框原文「此过程可能需要几个星期才能完成」），不得当排期依据。
+//    ⇒ 分阶段发布的窗口**只在审核期间存在**；想分批就得在提交前手动取消那个勾选，
+//      过审之后再改已经晚了。
+//
+// ── 口径（写死，别在别处另立一套）──────────────────────────────────────────
+// 凡涉商店状态，一律以服务端 v2 :fetchStatus 为准；Dashboard/页面提示只当 UI 反馈，不算状态证据。
+// （同一句也由 `status` 子命令原样打印。）
+// 理由：Manga 与 TapStack 都出现过「页面说已提交 → 服务端才知道到底进没进队列」。
+// `status` 若只打草稿字段，会让人误以为「查过了」—— 所以 v2 那段是主证据，
+// 草稿字段只是附带的草稿信息。
+//
+// 调 Google API 前先 `unset HTTPS_PROXY HTTP_PROXY`（本机 Clash 127.0.0.1:7897 常没开，
+// 带代理会直接 connection refused）。
 
 import { execFileSync } from 'node:child_process';
 
@@ -84,7 +163,12 @@ const ITEM_ID =
     : cmd === 'publish'
       ? process.env.CWS_ITEM_ID || ''
       : positional || process.env.CWS_ITEM_ID;
+// publisher id：v2 端点必须带 publishers/<PUB> 段（缺它就是 404，2026-11-30 实测）。
+// 只从 env 取（来源 ~/.config/mcp/mcp.json 的 cws-mcp env 块），不猜、不兜底。
+const PUBLISHER_ID = process.env.CWS_PUBLISHER_ID || '';
 const BASE = 'https://www.googleapis.com/chromewebstore/v1.1';
+// v2 服务端状态：**只有这个 URL 形状是 200**（publisher 段 + `:fetchStatus` 两样都不能少）。
+const V2_BASE = 'https://chromewebstore.googleapis.com/v2';
 
 for (const [k, v] of Object.entries({ CWS_CLIENT_ID: CLIENT_ID, CWS_CLIENT_SECRET: CLIENT_SECRET, CWS_REFRESH_TOKEN: REFRESH_TOKEN })) {
   if (!v) { console.error(`缺少 env: ${k}`); process.exit(1); }
@@ -143,6 +227,45 @@ function parseJsonSafe(body) {
 /** 读草稿（item 资源）。projection=DRAFT 才是草稿那一份。 */
 function getItem() {
   return http('GET', `${BASE}/items/${ITEM_ID}?projection=DRAFT`, { headers: auth });
+}
+
+/**
+ * 读**服务端**状态（v2 `:fetchStatus`）—— 这是「进没进队列 / 线上是哪一版」的唯一证据。
+ *
+ * URL 形状必须两样俱全：publishers/<PUB> 段 **且** `:fetchStatus` 动作。
+ *   缺 publisher 段（/v2/items/<ID>）⇒ 404
+ *   缺 `:fetchStatus`（/v2/publishers/<PUB>/items/<ID>）⇒ 404
+ *   2026-09-26 曾把这类 404 记成「v2 不可用」，是误判（见文件头）。
+ */
+function getV2Status() {
+  return http('GET', `${V2_BASE}/publishers/${PUBLISHER_ID}/items/${ITEM_ID}:fetchStatus`, {
+    headers: auth,
+  });
+}
+
+/**
+ * 单个 revisionStatus → 一行「state / crxVersion / 分发比例」。
+ *
+ * ⚠️ 真机形状（2026-11-30 实测，别按直觉猜成扁平字段）：
+ *   publishedItemRevisionStatus: {
+ *     state: "PUBLISHED",
+ *     distributionChannels: [ { deployPercentage: 100, crxVersion: "1.33.0" } ],
+ *   }
+ *   ⇒ crxVersion 在 distributionChannels[] **里面**，不在 revisionStatus 顶层。
+ *     「100% 发布」也在这里看（deployPercentage），不在别处。
+ *   缺字段就如实说缺，不编。
+ */
+function describeRevisionStatus(rev) {
+  if (!rev || typeof rev !== 'object') return '(缺)';
+  const state = rev.state ?? '(未知)';
+  const channels = Array.isArray(rev.distributionChannels) ? rev.distributionChannels : [];
+  const parts = channels.map((c) => {
+    const pct = c?.deployPercentage;
+    const crx = c?.crxVersion ?? '(未知)';
+    return `${typeof pct === 'number' ? pct + '%' : '(比例未知)'} ${crx}`;
+  });
+  const detail = parts.length > 0 ? parts.join(' / ') : '(无 distributionChannels)';
+  return `state=${state}  分发=${detail}`;
 }
 
 /** itemError 数组 → 人话。商店只在 itemError 里说「为什么失败」。 */
@@ -219,9 +342,101 @@ try {
 }
 const auth = { Authorization: `Bearer ${token}` };
 if (cmd === 'status') {
+  // ── 主证据：服务端 v2 `:fetchStatus` ──────────────────────────────────────
+  // 先查 v2（它才是「进没进队列 / 线上是哪一版」的证据），再把 v1.1 草稿字段
+  // 作为**草稿信息**附在后面。顺序有意为之：让人第一眼看到的是服务端状态。
+  //
+  // 判据（2026-11-30 真机实测，见文件头 keys 清单）：
+  //   · publishedItemRevisionStatus 缺 ⇒ 查询不完整 ⇒ exit 非 0
+  //   · submittedItemRevisionStatus 缺 ⇒ 服务端「没有在审版本」时的**正常形状**
+  //                                    ⇒ 打印一行说明，不判失败
+  //   · 请求失败（404/401/5xx/网络/缺 CWS_PUBLISHER_ID）⇒ exit 非 0
+  //
+  // ── 为什么必须分**三**态，而不是两态（通用判据，别处也照这条）────────────
+  // 三态互斥：
+  //   ① 成功读到        published 段有、格式对          ⇒ exit 0，打印 published（+ submitted 若有）
+  //   ② 正常无在审      published 有、submitted 字段缺  ⇒ exit 0，打印「当前无在审版本」
+  //   ③ 拿不到状态      请求失败 / published 缺 / 解析失败 ⇒ exit 非 0，「拿不到状态」，
+  //                                                     **且绝不输出「无在审版本」字样**
+  //
+  // 两态（有状态 / 没状态）会把「**不知道**」并进「**没有**」：
+  //   查询挂了 → 读不到 submitted → 被读成「无在审版本」→ exit 0。
+  // 而「不知道」在巡检里**必须报警**，不能和「通过」落在同一个格子里。
+  // 这就是「**默认分支和通过分支撞在一起**」这个通病：
+  //   · 本组：字段缺失的默认读法被当成「查询失败」，而「查询失败」在巡检里是要报的异常；
+  //   · 同类：`[].every(...)` 默认返回 `true`，而 `true` 就是通过 —— 空报告看起来全绿。
+  // ⇒ 补的不是「更小心」，是**把默认值改成 `inconclusive`**：
+  //   没测到必须落在一个和「通过」不同的格子里（这里是 ③，不是 ②）。
+  //   ⇒ 所以第三态**绝不能输出成第二态的样子**：巡检靠输出里的「无在审版本」认第二态，
+  //     一旦第三态也打这句，告警就永远不会响。
+  // 交叉参考：src/utils/supabase/sessionRead.ts 的「读会话失败 ≠ 没登录」是同一个错
+  //   （到了等待上限是「不知道」，不是「没登录」）。
+  // 绝不允许「v2 查不到就静默只打草稿字段」—— 那正是「让人以为查过了」的形状。
+  let v2Failed = false;
+  if (!PUBLISHER_ID) {
+    console.error(
+      '缺少 env: CWS_PUBLISHER_ID —— 无法查询服务端状态（v2 端点必须带 publishers/<PUB> 段）。' +
+        '\n来源：~/.config/mcp/mcp.json 的 cws-mcp env 块。' +
+        '\n没有它就只能看到草稿字段，那不是商店状态 ⇒ 不当作查过了，直接失败。',
+    );
+    v2Failed = true;
+  } else {
+    let v2res = null;
+    try {
+      v2res = getV2Status();
+    } catch (err) {
+      // 网络失败 / curl 非零退出 ⇒ 同样必须**明确说拿不到状态**，不是崩一屏栈，
+      // 更不许顺着说一句「无在审版本」（那是把「不知道」说成「没有」）。
+      console.error(
+        '拿不到状态（v2 请求失败）—— 服务端状态查询失败，绝不当作「状态正常」。' +
+          `\n原因：${err?.message ?? String(err)}`,
+      );
+      v2Failed = true;
+    }
+
+    if (v2res && (v2res.status < 200 || v2res.status >= 300)) {
+      console.error(
+        `拿不到状态（v2 HTTP ${v2res.status}）—— 服务端状态查询失败，绝不当作「状态正常」。` +
+          `\nURL: ${V2_BASE}/publishers/<PUB>/items/<ITEM_ID>:fetchStatus` +
+          `\n回包：${v2res.body.slice(0, 300)}`,
+      );
+      v2Failed = true;
+    } else if (v2res) {
+      console.log(`服务端状态（v2 :fetchStatus）HTTP ${v2res.status}`);
+      const v2 = parseJsonSafe(v2res.body);
+      const published = v2 && typeof v2 === 'object' ? v2.publishedItemRevisionStatus : null;
+      const submitted = v2 && typeof v2 === 'object' ? v2.submittedItemRevisionStatus : null;
+      if (!v2 || typeof v2 !== 'object') {
+        console.error(
+          '拿不到状态（v2 回包不是 JSON）—— 无法自证服务端状态，绝不当作「状态正常」。' +
+            `\n回包：${v2res.body.slice(0, 300)}`,
+        );
+        v2Failed = true;
+      } else if (!published) {
+        // 线上版本恒有 ⇒ 这个字段缺了就是真异常（协议契约），不是「没有在审版本」。
+        console.error(
+          '查询不完整：v2 回包里缺 publishedItemRevisionStatus —— 拿不到线上版本/发布状态，' +
+            '绝不当作「状态正常」。' +
+            `\n回包：${v2res.body.slice(0, 300)}`,
+        );
+        v2Failed = true;
+      } else {
+        console.log(`  线上（published）：${describeRevisionStatus(published)}`);
+        if (!submitted) {
+          // 真机：1.33.0 已全量发布、无在审版本时，服务端**根本不返回这个键**。
+          // ⇒ 缺失是**信息**（当前没有在审版本），不是错误。
+          console.log('  在审（submitted）：当前无在审版本（服务端未返回该字段）');
+        } else {
+          console.log(`  在审（submitted）：${describeRevisionStatus(submitted)}`);
+        }
+      }
+    }
+  }
+
+  // ── 附带：v1.1 DRAFT 草稿字段（**这是草稿信息，不是商店状态**）───────────
   const res = getItem();
-  console.log('HTTP', res.status);
   const item = parseJsonSafe(res.body);
+  console.log(`草稿（v1.1 projection=DRAFT）HTTP ${res.status}`);
   if (item) console.log(JSON.stringify(item, null, 2));
   else console.log(res.body.slice(0, 400));
   // ── 2026-10-24：查不到状态 ≠ 状态正常 ────────────────────────────────────
@@ -232,7 +447,18 @@ if (cmd === 'status') {
     process.exit(1);
   }
   console.log(
-    `草稿：crxVersion=${item?.crxVersion ?? '(未知)'}  uploadState=${item?.uploadState ?? '(未知)'}`,
+    `草稿：crxVersion=${item?.crxVersion ?? '(未知)'}  uploadState=${item?.uploadState ?? '(未知)'}` +
+      '（草稿信息，不算商店状态）',
+  );
+  if (v2Failed) {
+    console.error(
+      '⚠️ 服务端状态查询不完整 —— 上面的草稿字段**不能**当作商店状态。' +
+        '\n凡涉商店状态，一律以服务端 v2 :fetchStatus 为准；Dashboard/页面提示只当 UI 反馈，不算状态证据。',
+    );
+    process.exit(1);
+  }
+  console.log(
+    '凡涉商店状态，一律以服务端 v2 :fetchStatus 为准；Dashboard/页面提示只当 UI 反馈，不算状态证据。',
   );
   process.exit(0);
 } else if (cmd === 'upload') {
