@@ -40,6 +40,7 @@ import {
   DEFAULT_ENV_DISPLAY_PATH,
 } from '../scripts/lib/tapstackEnv.mjs';
 import { loadEnv as loadE2eEnv } from '../scripts/e2e-support.mjs';
+import { isCiStubKey, CI_STUB_MARKER } from '../scripts/lib/supabaseBuildGate.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -408,5 +409,23 @@ describe('跨路径：构建与 e2e 读到同一个值', () => {
     );
     assert.equal(build, PROJECT_URL);
     assert.equal(e2e, PROJECT_URL, 'export 前缀在 e2e 侧也必须认得');
+  });
+});
+
+/**
+ * CI 桩 key 的标记（2026-12-01，安全检查第 4 条）。
+ *
+ * 判据住在 `scripts/lib/supabaseBuildGate.mjs`（出包闸与测试共用同一份），
+ * 这里只钉「能认出桩 key、不误伤真 key」——`GOOD_KEY` 不动。
+ */
+describe('判据：CI 桩 key 的显式标记', () => {
+  it('带标记的 key ⇒ isCiStubKey 认得；正常完整形态 key ⇒ 不误伤', () => {
+    const stubKey = [
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+      'eyJzdWIiOiJjaS1zdHViIn0',
+      CI_STUB_MARKER.padEnd(32, '_'),
+    ].join('.');
+    assert.equal(isCiStubKey(stubKey), true);
+    assert.equal(isCiStubKey(GOOD_KEY), false);
   });
 });

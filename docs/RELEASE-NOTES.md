@@ -61,10 +61,13 @@
   → 求值配置函数 → 之后才 `loadEnv`）⇒ 注入来得及，dev 与 build 都吃得到。
 - **CI**：桩配置从 `$GITHUB_ENV` 改成**写文件 + `TAPSTACK_ENV_FILE`**
   —— 让 CI 与本机走**同一条读取路径**（一边环境变量、一边文件，两条路径迟早漂）。
-  ⚠️ 但**桩值两道闸都过**：产物闸只要求 key ≥ 100 字符（真 key 是 208），
-  而 CI 桩 JWT 是 179 字符 ⇒ 形态合法 ⇒ 产物闸也放行。
-  ⇒ 桩值**不能**用来发版；真正的防线是「发版只能用 `~/.config/tapstack/env`
-  里的真 key」，不是闸门。
+  ⚠️ 桩 key 与真 key **形态不可区分**（都是三段 `eyJ…` JWT，长度都过闸）
+  ⇒ 2026-12-01 起桩 key 自带 `TAPSTACK_CI_STUB_DO_NOT_USE` 标记（写在签名段）。
+  **防线已升级为代码闸门：出包闸门拒绝带 CI 桩标记的 key** ——
+  发版机误把桩配置写进 `~/.config/tapstack/env` 时，`pnpm package` 直接失败
+  （fail-closed），而不是悄悄产出一个连不上云的包。
+  分工：CI 只跑 build / test / validate / check:bundle，从不跑 `pnpm package`
+  ⇒ 构建期允许桩、出包期拒绝桩。
 - **e2e 脚本**（`scripts/e2e-support.mjs` 的 `loadEnv`）：接上这一层，
   优先级**与构建逐层对齐**：仓库外配置（权威）> `process.env` > 仓库里的
   `.env` → `.env.local`。
