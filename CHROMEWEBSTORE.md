@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — TapStack
 
-> Last Updated: 2026-11-28
+> Last Updated: 2026-12-01
 >
 > **此刻商店公开页上 线上已发布 = `1.33.0`**（2026-12-01 实测 `Version 1.33.0` /
 > `Updated November 30, 2026`；商店 v2 `fetchStatus` 同一次复核：`published`
