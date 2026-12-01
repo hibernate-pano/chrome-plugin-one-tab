@@ -396,8 +396,14 @@ describe('评审返工：本批之外的标签 / 无 id 标签 / 固定占位', 
     const handles = installChromeMock(tabs);
     const { tabManager } = await import('@/background/TabManager');
 
-    await tabManager.saveAllTabs(tabs);
+    const summary = await tabManager.saveAllTabs(tabs);
 
+    assert.ok(summary);
+    assert.equal(
+      summary.unstorableKeptCount,
+      0,
+      '没有 id 的标签不是「存不下」，只是判不准；不许计入无法保存'
+    );
     assert.deepEqual(
       handles.removedIds.flat(),
       [1, 2],
@@ -459,6 +465,68 @@ describe('评审返工：本批之外的标签 / 无 id 标签 / 固定占位', 
     assert.match(notice.message ?? '', /1/, '必须带数量');
     assert.match(notice.message ?? '', /留在原处/, '措辞是「留在原处」，不是「已关闭」');
     assert.doesNotMatch(notice.message ?? '', /已关闭/, '不许把「留在原处」说成「已关闭」');
+  });
+
+  it('url 是 data:、pendingUrl 可存 ⇒ 保存侧不入册，关闭侧也不许关', async () => {
+    // isValidTab 只看非空 url（data: ⇒ 不入册）；resolveStorableUrl 会看
+    // pendingUrl（https ⇒ 非空）。两判据在这组构造上分叉 —— 关闭侧若单用
+    // 后者就会关掉一个根本没进会话的页面（复审 blocker）。
+    const pendingOnly = makeTab(2, 'data:text/html,<h1>x</h1>');
+    pendingOnly.pendingUrl = 'https://example.com/pending';
+    const tabs = [
+      makeTab(1, 'https://example.com/1'),
+      pendingOnly,
+      makeTab(4, MANAGER_URL),
+    ];
+    const handles = installChromeMock(tabs);
+    const { tabManager } = await import('@/background/TabManager');
+
+    const summary = await tabManager.saveAllTabs(tabs);
+
+    assert.ok(summary);
+    assert.equal(summary.savedCount, 1, 'data:（url）不会被入册');
+    assert.equal(
+      summary.unstorableKeptCount,
+      1,
+      'url 是 data: 时该标签不会入册（即使 pendingUrl 可存）⇒ 必须留在原处'
+    );
+    assert.deepEqual(handles.removedIds.flat(), [1], '该页没有副本 ⇒ 不许关');
+    assert.deepEqual(
+      handles.windowTabs().map(tab => tab.id).sort((a, b) => (a ?? 0) - (b ?? 0)),
+      [2, 4],
+      '窗口里只剩管理页与那个没入册的页面'
+    );
+  });
+
+  it('url 是内部页、pendingUrl 可存 ⇒ 按内部页关掉，不计入「无法保存」', async () => {
+    // 反向分叉：isInternalTab 只看 url 就命中 chrome://settings ⇒ 它是
+    // 可丢弃内部页，必须走 isInternalTab 这条路关掉；不能因为 pendingUrl
+    // 可存/不可存就把它算成「无法保存而保留」（否则窗口里永远留下设置页）。
+    const internalPending = makeTab(2, 'chrome://settings/');
+    internalPending.pendingUrl = 'https://example.com/pending';
+    const tabs = [
+      makeTab(1, 'https://example.com/1'),
+      internalPending,
+      makeTab(4, MANAGER_URL),
+    ];
+    const handles = installChromeMock(tabs);
+    const { tabManager } = await import('@/background/TabManager');
+
+    const summary = await tabManager.saveAllTabs(tabs);
+
+    assert.ok(summary);
+    assert.equal(summary.savedCount, 1, '内部页不会入册');
+    assert.equal(
+      summary.unstorableKeptCount,
+      0,
+      '内部页是可丢弃的，不算「无法保存而保留」'
+    );
+    assert.deepEqual(handles.removedIds.flat(), [1, 2], '内部页必须被关掉');
+    assert.deepEqual(
+      handles.windowTabs().map(tab => tab.id),
+      [4],
+      '窗口里除管理页与「无法保存而保留的页」（本构造为 0）之外没有其他标签'
+    );
   });
 
   it('S2 占位是固定标签页（collectPinnedTabs=false）⇒ 不回收、也不进 remove 列表', async () => {

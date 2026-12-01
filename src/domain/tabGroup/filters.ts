@@ -198,6 +198,19 @@ export interface SaveAllClosePlanOptions {
    * 评审 B2，与 Jasper 报的症状同形）。
    */
   survivingTabIds?: ReadonlySet<number>;
+  /**
+   * 保存侧**实际持久化成功**的标签 id 集合（必填，无默认值）。
+   * 调用方传「真正写进会话的那批 chrome 标签」的 id —— 本项目里就是
+   * `collectableTabs(tabs, { includePinned })` 的 id（`createTabGroupFromChromeTabs`
+   * 落盘用的正是这同一个集合）。
+   *
+   * ⚠️ 不要在关闭侧各自再判一次「能不能存」：`resolveStorableUrl(tab)` 与
+   * `isValidTab(tab)` 在「`url` 是危险 schema、`pendingUrl` 可存」时会分叉
+   * （`isValidTab` 只看非空 url ⇒ 不入册；`resolveStorableUrl` 会取 pendingUrl
+   * ⇒ 关闭侧误判有副本 ⇒ 关掉且会话里没有它）。关闭侧的「有副本」口径必须
+   * 与保存侧**同一集合**，否则就是 S5 的翻版。
+   */
+  persistedTabIds: ReadonlySet<number>;
 }
 
 export interface SaveAllClosePlan {
@@ -227,8 +240,8 @@ export interface SaveAllClosePlan {
  * 「保存」只存可存页（`filterValidTabs`，语义不变）；「关闭」按用户点的
  * 「保存并关闭」把窗口腾空，但**只有两种情况允许关**（二者满足其一）：
  *
- *   ① 这一批里已经有它的可恢复副本 —— `resolveStorableUrl(tab)` 非空
- *      （与 `collectableTabs` / 落盘用同一判据）；
+ *   ① 这一批里已经有它的可恢复副本 —— 它的 id 在 `persistedTabIds` 里
+ *      （= 保存侧实际入册的 `collectableTabs` 集合，见 TabManager）；
  *   ② 它本身是可丢弃的内部页 —— `isInternalUrl(url || pendingUrl)`
  *      （chrome:// / about: / edge:// / chrome-extension://，关掉能重开，零损失）。
  *
@@ -269,9 +282,10 @@ export const planSaveAllClose = (
     if (tab.id === undefined) continue;
     if (keepIds.has(tab.id)) continue;
     if (!options.includePinned && tab.pinned === true) continue;
-    // 关它的资格：这批里已有可恢复副本（①），或它本身是可丢弃的内部页（②）。
+    // 关它的资格：这批里已有可恢复副本（①，与保存侧同一集合），
+    // 或它本身是可丢弃的内部页（②）。
     // 两者都不满足 ⇒ 留在原处 —— 关掉就再也没有这份页面了。
-    const hasRecoverableCopy = resolveStorableUrl(tab).length > 0;
+    const hasRecoverableCopy = options.persistedTabIds.has(tab.id);
     if (!hasRecoverableCopy && !isInternalTab(tab)) {
       unstorableKeptCount += 1;
       continue;

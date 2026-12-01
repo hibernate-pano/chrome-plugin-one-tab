@@ -377,10 +377,19 @@ export class TabManager {
         }
       }
 
+      // 关闭侧「有副本」必须用保存侧**实际入册**的同一集合（评审 blocker）：
+      // 不能各自用 resolveStorableUrl 再判一次 —— `url` 是 data:、`pendingUrl`
+      // 可存时两者会分叉，关闭侧会关掉一个根本没进会话的页面。
+      const persistedTabIds = new Set(
+        collectableTabs(tabs, { includePinned: collectPinnedTabs })
+          .map(tab => tab.id)
+          .filter((id): id is number => id !== undefined)
+      );
       const closePlan = planSaveAllClose(windowTabs, {
         includePinned: collectPinnedTabs,
         managerTabIds: managerTabIdsInScope,
         survivingTabIds,
+        persistedTabIds,
       });
       const tabIdsToClose = closePlan.tabIdsToClose;
 
