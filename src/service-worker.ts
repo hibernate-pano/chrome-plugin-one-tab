@@ -802,7 +802,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // 允许前端通过消息触发保存
         (async () => {
           try {
-            // 优先使用前端传来的 windowId，其次用 sender 信息，最后回退到 currentWindow
             // ⚠️ 2026-12-01：两者都存在却不一致时以 **sender** 为准 ——
             // 这条路径会**关掉整窗标签**，跨窗口错关就是丢数据。发送方所在
             // 窗口是可信事实；显式传入的 windowId 只能是它的冗余副本。
