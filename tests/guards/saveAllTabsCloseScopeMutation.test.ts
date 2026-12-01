@@ -14,6 +14,8 @@
  *      ⇒ 无 id 用例变红 —— undefined 会进 remove 列表。
  *   M6 `pinnedPlaceholder` 恒 false（评审 S2）
  *      ⇒ 固定占位用例变红 —— 会把用户 pin 的占位页回收掉。
+ *   M7 删掉「存不进的页面不关」判据（回到「其余全关」，Zela 2026-12-01）
+ *      ⇒ data: 用例变红 —— 关掉就再也没有副本。
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,6 +45,12 @@ const ID_GUARD_OLD = '    // 变异：删掉「没有 id 的标签不关」守�
 const PINNED_PLACEHOLDER = `      const pinnedPlaceholder =
         closePlan.placeholderTab?.pinned === true && !collectPinnedTabs;`;
 const PINNED_PLACEHOLDER_FALSE = '      const pinnedPlaceholder = false;';
+
+const UNSTORABLE_GUARD = `    if (!hasRecoverableCopy && !isInternalTab(tab)) {
+      unstorableKeptCount += 1;
+      continue;
+    }`;
+const UNSTORABLE_GUARD_OLD = '    // 变异：回到「其余全关」';
 
 /** 旧语义：只关「可保存」的标签（内部页永远不在名单里），且每次都新建占位。 */
 const CLOSE_PLAN_OLD = `      const closePlan = {
@@ -134,6 +142,22 @@ const cases: MutationCase[] = [
         mutate: source => {
           const next = source.replace(PINNED_PLACEHOLDER, PINNED_PLACEHOLDER_FALSE);
           assert.notEqual(next, source, 'M6 变异没有生效');
+          return next;
+        },
+      },
+    ],
+  },
+  {
+    name: 'M7 删掉「存不进的页面不关」判据（Zela 口径）',
+    testFile: GUARD,
+    expectRed: true,
+    expectedFailure: '独立计数：1 个页面想存存不下',
+    targets: [
+      {
+        path: FILTERS,
+        mutate: source => {
+          const next = source.replace(UNSTORABLE_GUARD, UNSTORABLE_GUARD_OLD);
+          assert.notEqual(next, source, 'M7 变异没有生效');
           return next;
         },
       },

@@ -646,7 +646,7 @@ describe('H-12 · 说清哪些标签**不会**被关闭', () => {
     assert.match(STORAGE, /collectPinnedTabs:\s*false/, '固定标签页默认不收集');
   });
 
-  it('（事实来源）不可存的页面不保存；浏览器内部页在「保存并关闭」时会被腾空（留一个当占位）', () => {
+  it('（事实来源）不可存的页面不保存；内部页在保存并关闭时被腾空（留一个当占位），其余无法保存的留在原处', () => {
     const filters = read('src/domain/tabGroup/filters.ts');
     assert.match(filters, /INTERNAL_URL_PREFIXES/, '内部页面的协议表没了');
     assert.match(filters, /chrome:\/\//, '内部页面表里必须含 chrome://');

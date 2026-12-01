@@ -298,27 +298,6 @@ export class TabManager {
       //
       // 会话名一起带上：用户此刻问的是「存到哪了？**叫什么名字？**」，
       // 而徽标只有 4 个字符放不下一个域名 ⇒ 名字进 tooltip（悬停可见）。
-      await this.showSaveReceipt(safeGroup.tabs.length, safeGroup.name);
-
-      await this.showNotification({
-        type: 'basic',
-        iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-        title: 'TapStack',
-        message: saveAllSuccessMessage({
-          savedCount: safeGroup.tabs.length,
-          droppedPinnedCount,
-        })
-      });
-
-      await trackProductEvent('session_saved', {
-        sessionId: safeGroup.id,
-        sessionName: safeGroup.name,
-        tabCount: safeGroup.tabs.length,
-        pinnedCount: safeGroup.tabs.filter(tab => tab.pinned).length,
-      });
-
-      this.notifyTabManagerRefresh();
-
       // ── 2026-12-01：保存 ≠ 清空 —— 「关谁」单独判 ─────────────────────────
       // 旧实现用 filterValidTabs 决定关谁 ⇒ 内部页（chrome:// / about: /
       // 扩展页）永远进不了关闭名单，而关标签前的占位 newtab 自己也是内部页
@@ -405,6 +384,29 @@ export class TabManager {
       });
       const tabIdsToClose = closePlan.tabIdsToClose;
 
+      await this.showSaveReceipt(safeGroup.tabs.length, safeGroup.name);
+
+      await this.showNotification({
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+        title: 'TapStack',
+        message: saveAllSuccessMessage({
+          savedCount: safeGroup.tabs.length,
+          droppedPinnedCount,
+          unstorableKeptCount: closePlan.unstorableKeptCount,
+        })
+      });
+
+      await trackProductEvent('session_saved', {
+        sessionId: safeGroup.id,
+        sessionName: safeGroup.name,
+        tabCount: safeGroup.tabs.length,
+        pinnedCount: safeGroup.tabs.filter(tab => tab.pinned).length,
+      });
+
+      this.notifyTabManagerRefresh();
+
+
       // 占位只是在管理页打开前**撑住窗口**的临时标签：固定标签例外（pinned
       // 不归这条路径关，宁可不关也不许关错），其余占位在图标点击路径打开
       // 管理页之后会被回收（见 iconClickAction），终态才是「只剩管理页」。
@@ -470,6 +472,7 @@ export class TabManager {
         savedCount: safeGroup.tabs.length,
         droppedPinnedCount,
         notClosedCount,
+        unstorableKeptCount: closePlan.unstorableKeptCount,
         placeholderTabId,
       };
 

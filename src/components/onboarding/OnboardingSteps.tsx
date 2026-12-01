@@ -112,13 +112,15 @@ export const SaveTabsStep: React.FC = () => (
             ① **固定标签页**（`collectPinnedTabs` 默认 false ⇒ 既不保存也不
                参与关闭，留在原处 —— 关闭侧同样由 `collectPinnedTabs` 决定，
                见 `planSaveAllClose`）。
-          另外两类只影响**保存**，不影响关闭（2026-12-01 起「保存」与
-          「清空窗口」分开判 —— 关闭侧会把窗口腾空）：
+          另外两类只影响**保存**（2026-12-01 起「保存」与「清空窗口」分开判）：
             ② **浏览器内部页面**（chrome:// / edge:// / about:// /
                chrome-extension://）—— 存下来也开不出来，直接丢弃；
-               关闭时只留一个内部页当占位（窗口里已有管理页时留管理页）；
-            ③ **危险 schema**（javascript: / data: / vbscript:）—— 同样丢弃，
-               关闭时按普通标签处理。
+               关闭侧把它们当「可丢弃」（关掉能重开、零损失），只留一个
+               当占位（窗口里已有管理页时留管理页）。
+            ③ **危险 schema / 无法解析的页面**（javascript: / data: /
+               vbscript: 等）—— 同样丢弃；且**关掉就再也没有副本** ⇒
+               关闭侧把它们留在原处，只在通知里报数（见 planSaveAllClose
+               的「允许关的两个条件」）。
           ① 用户非常常见（pin 一个工作台是日常）⇒ 引导里点名**固定标签页**
           这一类，说清它「会留在原处」。真实例外清单由 `filters.isValidTab`
           与 `TabManager.saveAllTabs` / `filters.planSaveAllClose` 决定

@@ -192,6 +192,7 @@ export const TabList: React.FC<TabListProps> = ({ searchQuery, onOpenAuth, filte
           savedCount?: number;
           droppedPinnedCount?: number;
           notClosedCount?: number;
+          unstorableKeptCount?: number;
         }
         | undefined;
       // sendMessage 对 {success:false} 是 resolve 不是 reject —— 不查回包
@@ -205,6 +206,7 @@ export const TabList: React.FC<TabListProps> = ({ searchQuery, onOpenAuth, filte
           savedCount: response.savedCount ?? 0,
           droppedPinnedCount: response.droppedPinnedCount ?? 0,
           notClosedCount: response.notClosedCount ?? 0,
+          unstorableKeptCount: response.unstorableKeptCount ?? 0,
         };
         setEmptySaveFeedback({
           kind: 'success',

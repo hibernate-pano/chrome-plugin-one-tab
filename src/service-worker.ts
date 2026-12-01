@@ -836,6 +836,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               // 2026-12-01：关标签可能只关掉一部分 —— popup 的按钮反馈
               // 必须能说出这个事实（只在 SW 里弹通知不够，按钮是用户盯着的地方）。
               notClosedCount: summary.notClosedCount ?? 0,
+              // 2026-12-01：存不进的页面留在原处，popup 也必须能说出这个数。
+              unstorableKeptCount: summary.unstorableKeptCount ?? 0,
             });
           } catch (e: any) {
             logError('[Service Worker] SAVE_ALL_TABS 失败:', e);

@@ -49,6 +49,14 @@ export interface SaveAllSummary {
    * （管理页原本就在，或占位是固定标签 —— 固定标签不归这条路径关）。
    */
   placeholderTabId?: number;
+  /**
+   * 因为**存不进会话**而留在原处的页面数（`data:` / `javascript:` /
+   * 未知协议 / URL 解析不出来）。
+   *
+   * 与 `droppedPinnedCount` 分开：那是「按设置不存」，这是「想存存不下、
+   * 关掉就回不来」。措辞必须是「留在原处」，不能写成「已关闭」。
+   */
+  unstorableKeptCount?: number;
 }
 
 /**
@@ -64,6 +72,7 @@ export const saveAllSuccessMessage = ({
   savedCount,
   droppedPinnedCount,
   notClosedCount = 0,
+  unstorableKeptCount = 0,
 }: SaveAllSummary): string => {
   const parts = [`已保存 ${savedCount} 个标签页`];
   if (droppedPinnedCount > 0) {
@@ -72,12 +81,18 @@ export const saveAllSuccessMessage = ({
         `可在设置中开启「保存固定标签页」）`
     );
   }
-  if (notClosedCount > 0) {
-    parts.push(
-      `另有 ${notClosedCount} 个标签页没能关闭（仍留在浏览器里，请手动关闭以免重复保存）`
-    );
+  let message = parts.join('；');
+  if (unstorableKeptCount > 0) {
+    // 产品口径（Zela 2026-12-01）：这些页面**没有被关掉**，措辞必须是
+    // 「留在原处」而不是「已关闭」—— 用户需要自己处理，否则会以为丢了。
+    message +=
+      `。另有 ${unstorableKeptCount} 个页面无法保存，已留在原处，请手动处理。`;
   }
-  return parts.join('；');
+  if (notClosedCount > 0) {
+    message +=
+      `。另有 ${notClosedCount} 个标签页没能关闭（仍留在浏览器里，请手动关闭以免重复保存）`;
+  }
+  return message;
 };
 
 /**
@@ -91,9 +106,13 @@ export const saveAllSuccessShortMessage = ({
   savedCount,
   droppedPinnedCount,
   notClosedCount = 0,
+  unstorableKeptCount = 0,
 }: SaveAllSummary): string => {
   const parts = [`已保存 ${savedCount}`];
   if (droppedPinnedCount > 0) parts.push(`${droppedPinnedCount} 个固定标签未存`);
+  if (unstorableKeptCount > 0) {
+    parts.push(`${unstorableKeptCount} 个页面无法保存，已留在原处`);
+  }
   if (notClosedCount > 0) parts.push(`${notClosedCount} 个标签未关`);
   if (parts.length === 1) return parts[0];
   return `${parts[0]}（${parts.slice(1).join('，')}）`;

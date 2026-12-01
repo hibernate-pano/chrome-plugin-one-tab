@@ -16,7 +16,8 @@
  *
  * ── 本守卫钉的行为（产品定：保存只存可存页，关闭把窗口腾空）────────────
  *
- *   1. 除「管理页 / 占位内部页 / 未开启收集的固定标签」外全部关掉（含内部页）；
+ *   1. 除「管理页 / 占位内部页 / 未开启收集的固定标签 / 无法保存而保留的页」外
+ *      全部关掉（含内部页）；
  *   2. 窗口里已有任何内部页（newtab / settings / about:blank / 管理页）⇒
  *      `chrome.tabs.create` **一次都不调**；一个内部页都没有才 create 一次；
  *   3. 连点两次不累积标签；
@@ -87,6 +88,8 @@ function installChromeMock(
     collectPinnedTabs?: boolean;
     /** 让「查询已打开管理页」这一步抛错（评审 S4）。 */
     managerQueryThrows?: boolean;
+    /** 打开成功通知，用来断言「无法保存、留在原处」的措辞。 */
+    showNotifications?: boolean;
   } = {}
 ) {
   const windowTabs = [...initialTabs];
@@ -110,7 +113,7 @@ function installChromeMock(
   lsData.set(
     'user_settings',
     JSON.stringify({
-      showNotifications: false,
+      showNotifications: options.showNotifications ?? false,
       collectPinnedTabs: options.collectPinnedTabs ?? false,
     })
   );
@@ -427,6 +430,35 @@ describe('评审返工：本批之外的标签 / 无 id 标签 / 固定占位', 
       '管理页 id 退回按 URL 前缀识别 ⇒ 仍然不关它（宁可不关）'
     );
     assert.ok(handles.windowTabs().some(tab => tab.id === 2), '管理页仍在');
+  });
+
+  it('存不进的页面不关：2 http + data: + 已打开的管理页 ⇒ 只剩管理页与 data:', async () => {
+    const dataUrl = 'data:text/html,<h1>hello</h1>';
+    const tabs = [
+      makeTab(1, 'https://example.com/1'),
+      makeTab(2, 'https://example.com/2'),
+      makeTab(3, dataUrl),
+      makeTab(4, MANAGER_URL),
+    ];
+    const handles = installChromeMock(tabs, { showNotifications: true });
+    const { tabManager } = await import('@/background/TabManager');
+
+    const summary = await tabManager.saveAllTabs(tabs);
+
+    assert.ok(summary);
+    assert.equal(summary.savedCount, 2, 'data: 存不进会话');
+    assert.equal(summary.unstorableKeptCount, 1, '独立计数：1 个页面想存存不下');
+    assert.deepEqual(
+      handles.windowTabs().map(tab => tab.id).sort((a, b) => (a ?? 0) - (b ?? 0)),
+      [3, 4],
+      '窗口里除管理页与「无法保存而保留的页」之外没有其他标签'
+    );
+    assert.deepEqual(handles.removedIds.flat(), [1, 2], '只关有可恢复副本的页面');
+    const notice = handles.notifications.find(call => /无法保存/.test(call.message ?? ''));
+    assert.ok(notice, '必须有一条通知说清「无法保存的页面留在原处」');
+    assert.match(notice.message ?? '', /1/, '必须带数量');
+    assert.match(notice.message ?? '', /留在原处/, '措辞是「留在原处」，不是「已关闭」');
+    assert.doesNotMatch(notice.message ?? '', /已关闭/, '不许把「留在原处」说成「已关闭」');
   });
 
   it('S2 占位是固定标签页（collectPinnedTabs=false）⇒ 不回收、也不进 remove 列表', async () => {

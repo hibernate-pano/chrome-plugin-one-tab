@@ -495,6 +495,7 @@ export const Header: React.FC<HeaderProps> = ({
           savedCount?: number;
           droppedPinnedCount?: number;
           notClosedCount?: number;
+          unstorableKeptCount?: number;
         }
         | undefined;
       if (response?.success) {
@@ -505,6 +506,7 @@ export const Header: React.FC<HeaderProps> = ({
           savedCount: response.savedCount ?? 0,
           droppedPinnedCount: response.droppedPinnedCount ?? 0,
           notClosedCount: response.notClosedCount ?? 0,
+          unstorableKeptCount: response.unstorableKeptCount ?? 0,
         };
         setSaveFeedback({
           kind: 'success',

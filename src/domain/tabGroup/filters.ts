@@ -208,8 +208,16 @@ export interface SaveAllClosePlan {
   placeholderTab: chrome.tabs.Tab | null;
   /** 必须先 create 一个占位再关：窗口里一个内部页都没有，关完窗口会消失。 */
   needsPlaceholder: boolean;
-  /** 要关掉的标签 id（已剔除固定标签 / 占位 / 管理页）。 */
+  /** 要关掉的标签 id（已剔除固定标签 / 占位 / 管理页 / 无法保存的页面）。 */
   tabIdsToClose: number[];
+  /**
+   * 因为**存不进会话**而留在原处的页面数（`data:` / `javascript:` /
+   * 未知协议 / URL 解析不出来）。
+   *
+   * 与 `droppedPinnedCount` 是两件事：「按设置不存」vs「想存存不下」，
+   * 用户动作不同（后者必须自己处理，关掉就没有副本了）。
+   */
+  unstorableKeptCount: number;
 }
 
 /**
@@ -217,14 +225,23 @@ export interface SaveAllClosePlan {
  *
  * ── 语义（产品定：保存 ≠ 清空）──────────────────────────────────────────
  * 「保存」只存可存页（`filterValidTabs`，语义不变）；「关闭」按用户点的
- * 「保存并关闭」把窗口腾空 —— 除以下三类外全关，**含内部页**：
+ * 「保存并关闭」把窗口腾空，但**只有两种情况允许关**（二者满足其一）：
  *
- *   ① 固定标签页且 `includePinned === false` —— 不存也不关（既有产品决定）；
- *   ② 占位标签 —— 窗口里已有的内部页（优先 newtab/about:blank）。留一个，
- *      否则 Chrome 会把空窗口整个关掉；窗口里没有任何内部页时才需要新建；
- *   ③ 已打开的管理页 —— 图标点击路径的终点，关掉等于把用户丢在空白页上。
+ *   ① 这一批里已经有它的可恢复副本 —— `resolveStorableUrl(tab)` 非空
+ *      （与 `collectableTabs` / 落盘用同一判据）；
+ *   ② 它本身是可丢弃的内部页 —— `isInternalUrl(url || pendingUrl)`
+ *      （chrome:// / about: / edge:// / chrome-extension://，关掉能重开，零损失）。
  *
- * 优先级：**漏关是脏，错关是丢** ⇒ 判不准（没有 id）一律不关。
+ * 两者都不满足的页面（`data:` / `javascript:` / 未知协议 / URL 解析不出来）
+ * **留在原处**：存不进会话、关掉就再也回不来。
+ *
+ * 此外三类标签**永远不关**：
+ *   · 固定标签页且 `includePinned === false` —— 不存也不关（既有产品决定）；
+ *   · 占位标签 —— 窗口里已有的内部页（优先 newtab/about:blank）。留一个，
+ *     否则 Chrome 会把空窗口整个关掉；窗口里没有任何内部页时才需要新建；
+ *   · 已打开的管理页 —— 图标点击路径的终点，关掉等于把用户丢在空白页上。
+ *
+ * 优先级：**漏关是脏，错关是丢** ⇒ 判不准（没有 id / 存不下）一律不关。
  */
 export const planSaveAllClose = (
   tabs: chrome.tabs.Tab[],
@@ -247,10 +264,18 @@ export const planSaveAllClose = (
   if (placeholderTab?.id !== undefined) keepIds.add(placeholderTab.id);
 
   const tabIdsToClose: number[] = [];
+  let unstorableKeptCount = 0;
   for (const tab of tabs) {
     if (tab.id === undefined) continue;
     if (keepIds.has(tab.id)) continue;
     if (!options.includePinned && tab.pinned === true) continue;
+    // 关它的资格：这批里已有可恢复副本（①），或它本身是可丢弃的内部页（②）。
+    // 两者都不满足 ⇒ 留在原处 —— 关掉就再也没有这份页面了。
+    const hasRecoverableCopy = resolveStorableUrl(tab).length > 0;
+    if (!hasRecoverableCopy && !isInternalTab(tab)) {
+      unstorableKeptCount += 1;
+      continue;
+    }
     tabIdsToClose.push(tab.id);
   }
 
@@ -270,5 +295,5 @@ export const planSaveAllClose = (
     survivingCount === 0 &&
     tabIdsToClose.length > 0;
 
-  return { placeholderTab, needsPlaceholder, tabIdsToClose };
+  return { placeholderTab, needsPlaceholder, tabIdsToClose, unstorableKeptCount };
 };
