@@ -67,6 +67,17 @@ resolveStorableUrl(tab) = 'https://example.com/next'  ← 关闭侧：判「有�
 - 九条相关测试文件 **118 / 118 pass**；`tsc`（src/test）0；`eslint` 0
 - CI `单测 / 类型 / lint / 构建 / 依赖审计` = SUCCESS
 
+**商店资产（每次发版都要单独跑，因为它们是二进制、不在任何自动化里）**
+
+改版本号会把 `tests/guards/storeAssetsMatchCurrentVersion.test.ts` 打红 —— 它查的是商店文档里对截图的陈述（不是 OCR 图片）。第一次漏跑，`96203a5` 的 CI 直接红。修法是**重拍**，不是改文字：页脚版本由 `MainApp` 从 `chrome.runtime.getManifest().version` 动态渲染，只改文字而不重拍就是撒谎。
+
+`node scripts/make-store-screenshots.mjs` 自己会在合成前**断言每张原图的页脚文本 == dist manifest 版本**，所以「跑一下就完事」不成立，判据落在产物上：
+
+```
+五张原图页脚均为 TapStack v1.33.1
+五张成品均 1280×800，白点标注全部命中
+```
+
 **已知的边界**（从 1.33.0 继承，内容与 1.32.x 继承的那份逐字相同）
 
 **① 列目录改成 fail-closed 是有代价的**：2026-10-22～10-23 那轮把「读不懂的
