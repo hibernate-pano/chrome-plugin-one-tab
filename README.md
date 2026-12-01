@@ -124,6 +124,10 @@ cp .env.example ~/.config/tapstack/env   # 把 anon key 换成你自己的
 也可以用 `TAPSTACK_ENV_FILE` 指向别的文件。配置不对时 `pnpm build` 会**直接失败**
 并告诉你缺什么 —— 不会产出「装上去才发现登录不了」的包。
 
+> ⚠️ **CI 用的桩 key 带 `TAPSTACK_CI_STUB_DO_NOT_USE` 标记**，`pnpm package`
+> 见到它**直接拒绝出包**（桩 key 与真 key 形态不可区分，只有这串字面量能分辨）。
+> ⇒ 发版机上那份 `~/.config/tapstack/env` 必须写**真 key**。
+
 > **谁说了算**：上面那个文件是**权威来源** —— 扩展构建（`pnpm build`）与 e2e
 > 脚本读的是**同一份**。`process.env`（shell 里的 `export`）只在那个文件**没有**
 > 该键时才生效；仓库根的 `.env` / `.env.local` 只在上面两者都没有时才生效。

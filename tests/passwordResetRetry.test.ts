@@ -55,13 +55,31 @@ const USER = { id: 'u-1', email: 'alice@example.com' };
 const EMAIL = 'alice@example.com';
 const CODE = '123456';
 
-/** 注入假 Supabase 门面（只提供 `auth` 这一面）。 */
+/**
+ * 当前会话里的账号（默认就是 `USER`）。
+ *
+ * 跳码判据（2026-12-01 安全检查第 3 条）要求「记忆里的 userId == 当前会话的
+ * user.id」才允许跳过 verifyOtp ⇒ 假门面的 `getSession` 必须能返回一个账号。
+ * 用 `let` 而不是常量：跨窗口 / 同窗口换账号的用例要把它切成别的账号
+ * （写死成 `USER` 就没法构造「会话已经不是记忆里那个账号」）。
+ */
+let CURRENT_SESSION_USER: { id: string; email: string } = USER;
+
+/** 注入假 Supabase 门面（`auth` 一面 + 读会话的唯一入口）。 */
 const setFakeAuth = (auth: Record<string, unknown>) => {
-  runtime.setSupabaseFacadeLoader(async () => ({ auth }) as never);
+  runtime.setSupabaseFacadeLoader(
+    async () =>
+      ({
+        auth,
+        // 读会话的唯一入口：判据只从这里读（裸调 `auth.getSession()` 被禁止）。
+        readSessionSafely: async (run: () => Promise<unknown>) => run(),
+      }) as never,
+  );
 };
 
 /** 默认替身：任何未预期的调用都抛错（用例之间不许串味）。 */
-const failAuth = () =>
+const failAuth = () => {
+  CURRENT_SESSION_USER = USER;
   setFakeAuth({
     verifyOtp: async () => {
       throw new Error('unexpected verifyOtp call');
@@ -69,7 +87,9 @@ const failAuth = () =>
     updateUser: async () => {
       throw new Error('unexpected updateUser call');
     },
+    getSession: async () => ({ data: { session: null }, error: null }),
   });
+};
 
 /** 断言 thunk 被拒绝，并取回机器码。 */
 const rejectCode = async (promise: Promise<unknown>): Promise<string | undefined> => {
@@ -107,6 +127,11 @@ const makeFakeAuth = (
       if (calls.update.length <= failUpdates) return fail();
       return { data: { user: USER }, error: null };
     },
+    // 读会话的唯一入口：判据只从这里读（裸调 `auth.getSession()` 被禁止）。
+    getSession: async () => ({
+      data: { session: { user: CURRENT_SESSION_USER } },
+      error: null,
+    }),
   };
   setFakeAuth(auth);
   return calls;
@@ -230,9 +255,11 @@ describe('正控：记忆只在 (邮箱, 验证码) 完全一致时命中', () =
     const store = makeStore();
 
     assert.equal(await rejectCode(submit(store)), 'password_same');
+    // 表单邮箱 bob + alice 的码 ⇒ verifyOtp 返回的仍是 alice 的账号
+    // ⇒ 身份核对（updateUser **之前**）拒绝，不许把 alice 的密码改掉。
     assert.equal(
       await rejectCode(submit(store, { email: 'bob@example.com', password: RETRY_PASSWORD })),
-      'password_same',
+      'reset_session_changed',
     );
 
     assert.deepEqual(
@@ -240,6 +267,8 @@ describe('正控：记忆只在 (邮箱, 验证码) 完全一致时命中', () =
       [EMAIL, 'bob@example.com'],
       '换了邮箱必须重新走 verifyOtp',
     );
+    // 这条才是要害：只断言返回码拦不住「先改了密码再报错」。
+    assert.equal(calls.update.length, 1, '身份不一致 ⇒ 不许再调 updateUser（第一条已经调过 1 次）');
   });
 });
 
