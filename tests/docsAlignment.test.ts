@@ -660,6 +660,110 @@ describe('CHROMEWEBSTORE.md：自身不矛盾', () => {
   });
 });
 
+/* ── 已发布行必须附公开页 Updated 日期（RELEASE-RECORD-STANDARD.md §2） ──────
+ * §2 给 `已发布（YYYY-MM-DD）` 定的证据是「公开页实证：版本号 + Updated 日期」。
+ * 标签日期 = 我们读到线上版本变化的那天，**不是**商店的 Updated 日（1.33.1 标签
+ * 2026-12-02、商店 `Updated December 1, 2026`），所以只查「Last Updated 不早于
+ * 版本表最新日期」查不出 Updated 读数有没有留存 —— 台账曾有 9 条已发布行里 5 条
+ * 没写 Updated，全量测试照样全绿。
+ */
+const PUBLISHED_STATUS = /已发布（\d{4}-\d{2}-\d{2}）/;
+const PUBLIC_PAGE_UPDATED = /Updated\s+[A-Z][a-z]+\s+\d{1,2},\s+\d{4}/;
+
+/** 白名单：写于 2026-12-01 §2 标准之前的旧行，公开页 Updated 读数未留存。 */
+const PUBLISHED_UPDATED_WHITELIST: Record<string, string> = {
+  '1.22.7': '写于 2026-12-01 §2 标准之前的旧行，公开页 Updated 读数未留存',
+  '1.22.6': '写于 2026-12-01 §2 标准之前的旧行，公开页 Updated 读数未留存',
+  '1.22.5': '写于 2026-12-01 §2 标准之前的旧行，公开页 Updated 读数未留存',
+  '1.22.4': '写于 2026-12-01 §2 标准之前的旧行，公开页 Updated 读数未留存',
+};
+
+interface PublishedRow {
+  line: number;
+  version: string;
+  date: string;
+  /** 状态格里匹配到的 `已发布（YYYY-MM-DD）` 原文（用于报错定位）。 */
+  status: string;
+  /** 整行是否已含公开页 Updated 读数。 */
+  hasUpdated: boolean;
+}
+
+/**
+ * 版本历史表里状态格含 `已发布（YYYY-MM-DD）` 的行。
+ *
+ * 判据是「单元格里出现」而不是「以…开头」：状态格前面常带 `**` 加粗
+ * （1.33.1 / 1.33.0 / 1.32.1 / 1.32.0 / 1.31.1 都是），按开头判断会漏掉
+ * 全部带粗体的行 —— 检查 0 条时守卫照样全绿，那不是「没违规」而是「没检查」。
+ */
+function publishedRows(md: string): PublishedRow[] {
+  const rows: PublishedRow[] = [];
+  for (const [i, line] of md.split('\n').entries()) {
+    const head = line.match(/^\|\s*(\d+\.\d+\.\d+)\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|/);
+    if (!head || !line.trimEnd().endsWith('|')) continue;
+    // 状态格是最后一个单元格（Changes 里可能有 `|`，不能按下标取第 4 格）。
+    const cells = line.trimEnd().split('|');
+    const cell = cells[cells.length - 2];
+    const status = cell.match(PUBLISHED_STATUS);
+    if (!status) continue;
+    rows.push({
+      line: i + 1,
+      version: head[1],
+      date: head[2],
+      status: status[0],
+      hasUpdated: PUBLIC_PAGE_UPDATED.test(line),
+    });
+  }
+  return rows;
+}
+
+describe('CHROMEWEBSTORE.md：已发布行必须附公开页 Updated 日期', () => {
+  it('命中的「已发布」版本集合必须精确等于预期（防判据漏行）', () => {
+    // 「检查 0 条」与「检查 9 条全通过」只看绿不绿分不开 —— 只有钉住命中的版本
+    // 集合才能区分「没违规」与「没检查」。新版本发布后这行要跟着加一条：**这是
+    // 有意的**，它强制下一个人确认新行确实被纳入了检查。
+    const actual = publishedRows(STORE).map(r => r.version).sort();
+    const expected = ['1.22.4', '1.22.5', '1.22.6', '1.22.7', '1.31.1', '1.32.0', '1.32.1', '1.33.0', '1.33.1'].sort();
+    const missing = expected.filter(v => !actual.includes(v));
+    const extra = actual.filter(v => !expected.includes(v));
+    assert.deepEqual(
+      actual,
+      expected,
+      `命中的「已发布」版本集合与预期不符 —— 缺 [${missing.join(', ')}] / 多 [${extra.join(', ')}]；` +
+        '少一个说明判据漏行（不是没违规，是没检查），多一个说明新增行要补进预期集合'
+    );
+  });
+
+  it('已发布（…）行缺 Updated 时必须报出该补哪一天', () => {
+    const violations = publishedRows(STORE)
+      .filter(r => !r.hasUpdated && !(r.version in PUBLISHED_UPDATED_WHITELIST))
+      .map(
+        r =>
+          `CHROMEWEBSTORE.md:${r.line} ${r.version} 状态是「${r.status}」但整行没有公开页 Updated 读数 —— ` +
+          `按 RELEASE-RECORD-STANDARD.md §2 补「公开页实证 \`Version ${r.version}\` / \`Updated <月> <日>, <年>\`」；` +
+          `标签日期 ${r.date} 是公开页实证日，不是 Updated 日`
+      );
+    assert.deepEqual(violations, [], violations.join('\n'));
+  });
+
+  it('白名单条目必须存在、且确实缺 Updated（豁免的是一条不合格的行）', () => {
+    const byVersion = new Map(publishedRows(STORE).map(r => [r.version, r]));
+    const problems: string[] = [];
+    for (const [version, reason] of Object.entries(PUBLISHED_UPDATED_WHITELIST)) {
+      const row = byVersion.get(version);
+      if (!row) {
+        problems.push(`${version} 不在版本历史表里（白名单理由：${reason}）—— 删掉这条白名单`);
+      } else if (row.hasUpdated) {
+        problems.push(`${version} 已带 Updated，应从白名单移除（白名单理由已失效：${reason}）`);
+      }
+    }
+    assert.deepEqual(
+      problems,
+      [],
+      problems.join('\n') + '\n白名单只能豁免「确实缺公开页 Updated」的旧行，不能替合格行兜底'
+    );
+  });
+});
+
 /* ══════════════════════════════════════════════════════════════════════════
  * 2026-10-20 文档诚实度批次（C-01 … C-19）
  *
