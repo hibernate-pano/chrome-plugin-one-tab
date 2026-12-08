@@ -45,7 +45,8 @@ export type GlyphName =
   | 'sync'
   | 'import'
   | 'shield'
-  | 'check';
+  | 'check'
+  | 'theme';
 
 /**
  * 字形表：key → 路径数据。
@@ -175,6 +176,15 @@ const GLYPHS: Record<GlyphName, React.ReactNode> = {
     <>
       <circle cx="12" cy="12" r="7.5" />
       <path d="m8.5 12.25 2.5 2.5 4.5-5" />
+    </>
+  ),
+  // 调色板 = 主题（与设置页 ThemeStyleSelector 的 PaletteIcon 同一意象）
+  theme: (
+    <>
+      <path d="M12 3.5a8.5 8.5 0 0 0 0 17c1 0 1.75-.75 1.75-1.75 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.15 0-1 .8-1.75 1.75-1.75h1.5a4.5 4.5 0 0 0 4.5-4.5c0-3.6-3.8-6.65-8.5-6.65Z" />
+      <circle cx="7.5" cy="11" r="1.1" />
+      <circle cx="10.5" cy="7.5" r="1.1" />
+      <circle cx="15" cy="7.5" r="1.1" />
     </>
   ),
 };

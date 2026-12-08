@@ -1,11 +1,23 @@
 // 第 43 轮 · 视觉与可访问性守卫（2026-10-23 审计 V-1 / V-2 / V-3 / V-4 /
 // V-5 / V-7 / V-8 / V-9 / V-10 / V-11 / V-12 / V-13 / V-14 / V-15 / V-16）。
 //
-// ── 2026-10-24：引导页配色回到 v1.25.1（产品负责人的决定）──────────────
-// 这一轮只动 **V-1 那一节**（引导页配色），其余各节（V-2 … V-16）一条没动。
-// V-1 的判据从「引导页必须跟主题」改成「引导页的色板就是 v1.25.1 那套」，
-// 但**安全判据只变严、没变松**（A4：白字压主按钮底必须 ≥ 4.5:1）。
-// ⇒ 退掉的是**长相**，不是安全。详见 V-1 那节开头的完整说明。
+// ── 2026-12-08：引导页配色**重新跟主题**（推翻 2026-10-24 的回退）────────
+// 产品负责人 2026-12-08：「引导页 AI 味道太浓，推翻，引导页全面主题化」。
+// 理由：引导页是新用户见到的第一屏，它的配色和插件本体不是一套 ⇒ 用户装完
+// 觉得「这不是同一个东西」。旧的 v1.25.1 色板（彩虹渐变描边 + 浮动动画 +
+// 一套紫蓝）就是那个「不是同一套」的来源。
+//
+// ⇒ V-1 的判据从「色板 = v1.25.1 那套」改回「**必须跟随主题**」，
+//   而且这次钉得更细（A1 零写死色 / A2 表面↔令牌的对应关系 / A3 零 `.dark`
+//   覆盖 / A4 12 态对比度 / A5 令牌必须存在 / A6 不许回到旧色板）。
+//   **安全判据只变严、没变松**：A4 从「一套配色」升级成「6 套主题 × 明暗
+//   = 12 个状态」全测 4.5:1。详见 V-1 那节开头的完整说明与 M1–M7 变异表。
+//
+// ── 2026-10-24（已作废，留档）：引导页配色曾回到 v1.25.1 ────────────────
+// 那一轮只动 V-1 一节（其余 V-2 … V-16 一条没动），判据从「跟主题」改成
+// 「色板就是 v1.25.1 那套」，安全判据当时也保持只严不松。
+// ⇒ 该决定已于 2026-12-08 被推翻，本文件头部保留这段是为了让后来的人
+//   知道「中间为什么有过一次回退」，而不是当成现行规则。
 //
 // ═══════════════════════════════════════════════════════════════════════════
 // 【这个文件要防的回归类别】
@@ -15,10 +27,11 @@
 //    冷白卡片、提示条永远是冷灰底、主题选择环只有 1.87:1。
 //    ⇒ 六套主题换过去，**这些表面一像素都不变**。
 //
-//    ⚠️ V-1（引导页）**已不在这一类里**：2026-10-24 产品负责人要求
-//    「界面回到 v1.25.1 的样子」⇒ 引导页的写死配色是**产品决定**，不是缺陷。
-//    V-1 现在钉的是「引导页的色板就是 v1.25.1 那套」+「白字压主按钮底
-//    ≥ 4.5:1」（该节开头有完整的判据变更说明）。
+//    ⚠️ V-1（引导页）**在这一类里**（2026-12-08 起重新纳入）：引导页曾经是
+//    「写死配色」的典型 —— 六套主题换过去它一像素不变。现在它的判据就是
+//    「零写死色 + 表面读对应令牌 + 零 .dark 覆盖 + 12 态对比度达标」。
+//    （2026-10-24 ~ 2026-12-08 之间它曾被移出这一类，因为当时的决定是
+//    「回到 v1.25.1 的样子」；那个决定已被推翻。）
 //
 // B. **焦点环被写死成品牌蓝**（V-2）
 //    组件里写 `focus-visible:outline-primary-600` 之类 ⇒ 环不跟主题；深色
@@ -46,9 +59,10 @@
 // 本文件**不**写「onboarding.css 里必须出现 #667eea 的反面」这种断言 ——
 // 改一次措辞就红，而且它只能防住那一个具体写法。
 // 它钉的是**语义不变量**：
-//   · 「引导页的色板就是 v1.25.1 那套，且白字压主按钮底 ≥ 4.5:1」
-//     （V-1 —— 2026-10-24 产品决定：引导页的写死配色**是产品决定**；
-//      A1/A2 钉长相、A3 钉深色态成套、A4 钉安全）
+//   · 「引导页必须跟随主题，且主按钮的字压在底色上 ≥ 4.5:1」
+//     （V-1 —— 2026-12-08 产品决定：引导页全面主题化；
+//      A1 钉零写死色、A2 钉表面↔令牌的对应关系、A3 钉零深色态覆盖、
+//      A4 钉 12 态安全、A5 钉令牌存在、A6 钉不许回到旧色板）
 //   · 「每一套主题都必须声明自己的 :focus-visible」
 //   · 「组件里不得出现写死颜色的焦点环工具类」
 //   · 「⋯ 菜单里不得出现固定灰阶 / 固定品牌蓝的类名」
@@ -61,8 +75,9 @@
 //
 //   编号  改坏了什么                              变红的断言数
 //   M1    onboarding 主按钮首色改回 #667eea         3
-//        （A1 色板 + A4 对比度。⚠️ 2026-10-24 之前这条变异是
-//        「主按钮改回写死渐变」—— 判据方向已随产品决定反转）
+//        （⚠️ 这是 2026-10-24 那一轮的记录。2026-12-08 主题化之后 V-1
+//        的变异表整体重做过，见 V-1 节末尾的 M1–M7 —— 那七条都是
+//        「跟随主题」口径下的实测。）
 //   M2    删掉 claude.css 的 :focus-visible 块      2
 //   M3    ModalFrame 关闭按钮加回                   1
 //        focus-visible:outline-primary-600
@@ -162,40 +177,52 @@ function themeFocusVisibleBlock(css: string, theme: string): string {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// V-1：引导页的配色回到 v1.25.1（2026-10-24 产品负责人的决定）
+// V-1：引导页必须跟随插件主题（2026-12-08 产品负责人的决定）
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// 【这一节为什么改判据】
+// 【三个时间点，一条线】
 //
-// 2026-10-23 审计 V-1 主张的是「引导页必须跟主题走」：主按钮读 --color-accent、
-// 卡片描边读单色 accent、标题读 --color-text-primary、卡片底读
-// --color-bg-elevated ……（理由：陶土红的产品里弹出一条紫蓝渐变按钮很怪）。
+// 2026-10-23（审计 V-1 原判）：引导页必须跟主题走 —— 主按钮读
+//   --color-accent、标题读 --color-text-primary、卡片底读 --color-bg-elevated。
+//   理由：陶土红的产品里弹出一条紫蓝渐变按钮很怪。
 //
-// 2026-10-24 产品负责人要求「界面回到 v1.25.1 的样子」⇒ **这一节退掉
-// 「不得有写死色」那条主张**，改成钉「引导页的色板就是 v1.25.1 那套」。
-// ⇒ 退掉的是**长相**，不是安全。
+// 2026-10-24（第一次推翻）：产品负责人要求「界面回到 v1.25.1 的样子」⇒
+//   本节退掉「不得有写死色」，改成钉「色板就是 v1.25.1 那套」。
+//   当时的原则是「退掉长相、不退安全」。
 //
-// 【退掉的是什么 / 没退的是什么】
-//   退掉：①「引导页不得有写死色」②「关键表面必须读主题令牌」
-//         ③「不得有 .dark 独立配色」
-//   没退：④「白字压主按钮底 ≥ 4.5:1」—— 它从「**必须用令牌实现**」改成
-//         「**用任何实现都必须达标**」⇒ 安全判据反而更强了：
-//         令牌法下这条由 a11yTextAndFocusTokens 兜底，写死色后由本节兜底。
-//         V-2（焦点环）/ V-4/V-5（命中区）/ V-8/V-12/V-15（读屏）…… 一条没动。
+// 2026-12-08（第二次推翻，即**现行**）：产品负责人「引导页 AI 味道太浓，
+//   推翻，引导页全面主题化」。理由正是 2026-10-23 那条老理由的升级版：
+//   引导页是新用户见到的**第一屏**，它和插件本体不是一套 ⇒ 用户装完觉得
+//   「这不是同一个东西」。那个「不是同一套」的来源就是 v1.25.1 的
+//   彩虹渐变描边 + 浮动动画 + 一套固定紫蓝。
 //
-// 【每条断言钉的是「长相」还是「安全」】
-//   A1 写死色只允许是 v1.25.1 那套色板          —— 钉的是**长相**
-//   A2 关键表面必须是 v1.25.1 的值                —— 钉的是**长相**
-//   A3 深色态覆盖必须成套、不得半途而废          —— 钉的是**长相**（完整性）
-//   A4 白字压主按钮底必须 ≥ 4.5:1                —— 钉的是**安全**
+// 【现行判据：六条，全部钉「跟随主题」，安全那条最严】
+//   A1 引导页零写死配色（除遮罩/聚光灯的暗场与 mask 镂空）—— 钉**跟随**
+//   A2 关键表面必须读**对应的**令牌（读错令牌也红）      —— 钉**关系**
+//   A3 零 `.dark .onboarding-*` 覆盖（令牌自带明暗）     —— 钉**跟随**
+//   A4 主按钮字/底在 6 套主题 × 明暗 = 12 态都 ≥ 4.5:1  —— 钉**安全**
+//   A5 用到的令牌必须真的定义过                          —— 钉**接线**
+//   A6 v1.25.1 旧色板一个都不许再出现                    —— 钉**不许回头**
+//
+// 【为什么 A4 反而更严了】
+//   2026-10-24 时它测的是「一套写死配色」；现在引导页跟随主题 ⇒ 主按钮的
+//   底色是**六套主题各自的** accent、字色是各自的 accent-fg。只测一套等于
+//   只保了一套主题的可读性，另外五套随时可能掉到 3:1 以下（浅 accent 配白字
+//   就是典型）。所以从 1 套变成 12 态，判据只变严、没变松。
 
 /**
- * v1.25.1 的引导页色板（2026-10-24 回退的基准）。
+ * v1.25.1 的引导页色板 —— **已废弃的长相，只做反向护栏**（A6）。
  *
- * 唯一一处**刻意不完全等同于 v1.25.1**：紫蓝 `#667eea` → `#5b5bd6`。
- * 原因：v1.25.1 的白字压 #667eea 只有 3.66:1（14px 粗体 ⇒ 未达 AA 4.5:1）；
- * #5b5bd6 是同一支紫（视觉几乎无差），实测白字 5.37:1 ⇒ 达标。
- * 换句话说：**没有为「回到 v1.25.1」牺牲任何一条对比度判据**。
+ * 2026-10-24 它是「唯一允许的色板」（A1 的白名单）；
+ * 2026-12-08 引导页改为跟随主题之后，它反过来变成「一个都不许出现」的黑名单。
+ *
+ * 为什么还要留着这份清单而不是删掉：删了之后，后来的人只看代码不知道
+ * 「当年被退回、又被推翻的到底是什么长相」，很容易照着某张老截图再抄一遍。
+ * 留着 + 断言「不许出现」，就把「这次推翻」本身也钉住了。
+ *
+ * 留档说明：v1.25.1 的紫蓝 `#667eea` 当时被加深刻一档成 `#5b5bd6`
+ * （白字 3.66:1 → 5.37:1，为的是过 AA）。现在这套值整体作废 ——
+ * 对比度不再由写死色保证，而是由主题的 accent-fg 保证（见 A4）。
  */
 const V1251_PALETTE = [
   // 主紫（#667eea 加深刻一档）+ 彩虹描边的其余四色
@@ -255,63 +282,126 @@ function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe('V-1：引导页的配色回到 v1.25.1（2026-10-24 产品决定）', () => {
+// ── 2026-12-08：V-1 整体改写（推翻 2026-10-24「引导页配色退回 v1.25.1」）─────
+//
+// 产品负责人 2026-12-08 决定「引导页全面主题化」：引导页必须**跟随插件当前
+// 主题**（6 套 × 明暗），而不是钉死在 v1.25.1 那套紫蓝渐变上。理由：引导页是
+// 新用户见到的第一屏，它的配色和插件本体不是一套 ⇒ 用户装完觉得「这不是同一个
+// 东西」。旧判据钉的正是「v1.25.1 的字面量」，与这个决定直接冲突，因此三条一起
+// 改写（**判据换口径，检测力没降**）：
+//
+//   A1 旧：写死色只许是 V1251_PALETTE      →  新：**一个写死色都不许有**（除遮罩）
+//   A2 旧：关键表面必须是 v1.25.1 的字面量  →  新：关键表面必须读**对应的**令牌
+//   A3 旧：`.dark` 覆盖必须凑齐 19 条       →  新：**一条都不许有**（令牌自带明暗）
+//   A4 口径不变（≥ 4.5:1 的不变量），但升级成「6 套主题 × 明暗 = 12 态」实测
+//
+// 为什么 A3 反过来钉「零条」而不是「换一份清单」：主题文件用
+// `[data-theme=x]` 给浅色、`html.dark [data-theme=x]` 给深色 ⇒ **读令牌就自动
+// 跟着明暗走**。此时再写 `.dark .onboarding-*` 覆盖，等于在令牌之上又手抄一套
+// 写死色 —— 正是这次要拆掉的东西。所以「零条」就是「真的跟着主题走」的证据。
+//
+// 旧色板 V1251_PALETTE 保留下来**只做一件事**：反向护栏 —— 断言这套值一个都
+// 不许再出现在引导页里（防止有人把写死配色又抄回去）。它不再定义「允许的长相」。
+
+describe('V-1：引导页跟随插件主题（2026-12-08 产品决定，推翻 2026-10-24 的 v1.25.1 回退）', () => {
   const CSS = read('src/styles/onboarding.css');
 
-  it('A1 引导页的写死色只允许是 v1.25.1 那套色板（钉的是**长相**）', () => {
-    // 遮罩 `.onboarding-overlay` 的 rgba(0,0,0,.5) / .dark 的 rgba(0,0,0,.7)
-    // 是**刻意**保留的：遮罩的作用就是压暗背景，主题化会让它在某些浅色
-    // 主题下失效。⇒ 把这两条规则排除掉。
-    const withoutOverlay = CSS.replace(/\.onboarding-overlay\s*\{[^}]*\}/g, ' ').replace(
-      /\.dark\s+\.onboarding-overlay\s*\{[^}]*\}/g,
-      ' ',
+  /**
+   * 从主题文件里取「某个明暗状态下那个主题块」的声明体。
+   *
+   * 引号风格不统一（creamy 用单引号，其余用双引号）⇒ 两种都要试。
+   * 浅色块与深色块的选择器列表**完全不同**，所以按完整选择器比对，
+   * 不会出现「深色块被浅色正则先抓到」的问题。
+   */
+  function themeBlock(theme: string, dark: boolean): string {
+    const css = read(`src/styles/themes/${theme}.css`);
+    const rules = cssRules(css);
+    for (const quote of ['"', "'"]) {
+      const sel = dark
+        ? `html.dark [data-theme=${quote}${theme}${quote}], html[data-theme=${quote}${theme}${quote}].dark`
+        : `[data-theme=${quote}${theme}${quote}], html[data-theme=${quote}${theme}${quote}]`;
+      const hit = rules.find(r => r.selector === sel);
+      if (hit) return hit.body;
+    }
+    return '';
+  }
+
+  it('A1 引导页里不得出现任何写死配色（钉的是**跟随主题**）', () => {
+    // 三处**刻意**的例外，都是「颜色本身就是语义」而不是「装饰配色」：
+    //   ① 遮罩 `.onboarding-overlay` 的 rgba(0,0,0,.5) —— 遮罩的职责就是压暗
+    //      背景，主题化会让它在浅色主题下失效；
+    //   ② 聚光灯 `.onboarding-spotlight-ring` 的 rgba(0,0,0,.55) —— 同上；
+    //   ③ `mask` / `-webkit-mask` 里的纯白 —— 那是**镂空形状**（纯白 = 全不
+    //      透明 = 保留那块），不是画出来的颜色。
+    const withoutOverlay = CSS.replace(/\.onboarding-overlay\s*\{[^}]*\}/g, ' ')
+      .replace(/\.onboarding-spotlight-ring\s*\{[^}]*\}/g, ' ');
+    //   ④ `var(--x, <fallback>)` 里的 fallback —— 只有令牌**没定义**时才会画出来。
+    //      阴影令牌（--shadow-elevation-1/2）只定义在六套主题里、global.css 没有
+    //      兜底，所以 `html:not([data-theme])` 那一瞬间确实需要它。
+    //      A5 已经钉住「引导页用的每个令牌都真的定义过」⇒ 有主题时 fallback
+    //      永远不生效，它不是「写死的配色」。剥掉它再扫，避免误判。
+    const withoutFallback = withoutOverlay.replace(
+      /var\(\s*--[\w-]+\s*,[^()]*(?:\([^()]*\)[^()]*)*\)/g,
+      'var(--stripped)',
     );
-    // 另一条例外：`mask` / `-webkit-mask` 里的 `#fff` 是**遮罩的镂空形状**
-    // （纯白 = 全不透明 = 保留那块），不是「画出来的颜色」⇒ 不算写死的配色。
-    const withoutMask = withoutOverlay.replace(
-      /-?(?:webkit-)?mask\s*:[^;]*;/g,
-      ' ',
-    );
+    const withoutMask = withoutFallback.replace(/-?(?:webkit-)?mask\s*:[^;]*;/g, ' ');
+
     const hexes = [...new Set(
       [...withoutMask.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => m[0].toLowerCase()),
     )];
-    const allowed = new Set<string>(V1251_PALETTE);
-    const bad = hexes.filter(h => !allowed.has(h));
     assert.deepEqual(
-      bad,
+      hexes,
       [],
-      `引导页里出现了 v1.25.1 色板之外的写死颜色 ${bad.join('、')} —— ` +
-        '2026-10-24 的产品决定是「引导页配色就是 v1.25.1 那套」，' +
-        '不是「可以随便加新颜色」。',
+      `引导页里出现了写死颜色 ${hexes.join('、')} —— ` +
+        '2026-12-08 的决定是「引导页跟随插件主题」，任何写死色都会在另外五套主题下' +
+        '跟插件本体不是一套。改成读令牌（见 A2 的清单）。',
+    );
+
+    // 同上，`rgb()` / `rgba()` 也不许有（遮罩与聚光灯已排除）。
+    const fns = [...new Set(
+      [...withoutMask.matchAll(/\brgba?\([^)]*\)/g)].map(m => m[0].replace(/\s+/g, ' ')),
+    )];
+    assert.deepEqual(
+      fns,
+      [],
+      `引导页里出现了写死的 rgb()/rgba() 颜色 ${fns.join('、')} —— 同 A1 的理由。`,
     );
   });
 
-  it('A2 引导页的关键表面必须是 v1.25.1 的值（钉的是**长相**）', () => {
-    // ⚠️ 这一条**故意钉字面量**：它钉的就是「长相」——
-    //   产品负责人已经拍板「界面回到 v1.25.1 的样子」，
-    //   引导页的色板因此是**冻结**的（动它 = 改产品决定，不是改实现）。
-    //   唯一例外是主紫：v1.25.1 的 #667eea 加深刻一档成 #5b5bd6
-    //   （白字 3.66:1 → 5.37:1，见 A4 与文件头说明）。
+  it('A2 引导页的关键表面必须读**对应的**令牌（钉的是**关系**）', () => {
+    // 只钉「读了令牌」不够：把标题色改成 var(--color-danger) 也「读了令牌」，
+    // 但那不是跟随主题，那是改长相。所以这一条钉的是**哪个表面读哪个令牌**。
     //
-    // ⚠️ **主按钮不在这一条的清单里** —— 那是 A4（安全）的地盘。
-    //   理由：主按钮是「长相」与「安全」**唯一交汇**的地方
-    //   （白字压紫蓝渐变）。把它交给 A4，A4 才有**独立的**检测力：
-    //   换成色板内的浅色渐变（例：#764ba2→#f093fb）时 A1/A2 全绿，
-    //   只有 A4 会红 —— 那才是「安全判据在独立工作」的证据。
+    // ⚠️ 不钉具体色值 —— 令牌的值归主题文件管（a11yTextAndFocusTokens.test.ts
+    //   在那里钉 6 套 × 明暗的对比度）。这里钉的是**接线**。
     const cases: Array<[string, string, string]> = [
-      ['.onboarding-card::before', 'background',
-       'linear-gradient(135deg, #5b5bd6 0%, #764ba2 25%, #f093fb 50%, #f5576c 75%, #fda085 100%)'],
-      ['.onboarding-card-inner', 'background', 'rgba(255, 255, 255, 0.97)'],
-      ['.dark .onboarding-card-inner', 'background', 'rgba(30, 30, 40, 0.97)'],
-      ['.onboarding-title', 'color', '#111827'],
-      ['.dark .onboarding-title', 'color', '#f9fafb'],
-      ['.onboarding-description', 'color', '#6b7280'],
-      ['.dark .onboarding-description', 'color', '#9ca3af'],
-      ['.onboarding-dot.active', 'background', 'linear-gradient(135deg, #5b5bd6, #764ba2)'],
-      ['.onboarding-dot.completed', 'background', '#5b5bd6'],
-      ['.onboarding-icon-wrapper', 'background', 'linear-gradient(135deg, #eff6ff, #ede9fe)'],
-      ['.onboarding-version-badge', 'color', '#4338ca'],
-      ['.onboarding-version-badge', 'background', 'linear-gradient(135deg, #eff6ff, #ede9fe)'],
+      // 卡片本体：浮起来的那层
+      ['.onboarding-card', 'background', 'var(--color-bg-elevated)'],
+      ['.onboarding-card', 'border', '1px solid var(--color-border-default)'],
+      // 文字三档
+      ['.onboarding-title', 'color', 'var(--color-text-primary)'],
+      ['.onboarding-feature-title', 'color', 'var(--color-text-primary)'],
+      ['.onboarding-description', 'color', 'var(--color-text-secondary)'],
+      ['.onboarding-feature-desc', 'color', 'var(--color-text-muted)'],
+      // 主按钮：底色 = accent，字色 = accent-fg（A4 单独钉对比度）
+      ['.onboarding-btn-primary', 'background', 'var(--color-accent)'],
+      ['.onboarding-btn-primary', 'color', 'var(--color-accent-fg)'],
+      // 次要按钮：描边分主次
+      ['.onboarding-btn-secondary', 'border', '1.5px solid var(--color-border-default)'],
+      // 特性卡：比卡片本体低一层
+      ['.onboarding-feature-card', 'background', 'var(--color-bg-secondary)'],
+      // 图标底与版本徽章：accent 的淡色系
+      ['.onboarding-icon-wrapper', 'background', 'var(--color-accent-subtle)'],
+      ['.onboarding-icon-wrapper', 'color', 'var(--color-accent)'],
+      ['.onboarding-version-badge', 'background', 'var(--color-accent-subtle)'],
+      ['.onboarding-version-badge', 'color', 'var(--color-accent-text)'],
+      // 步骤点：未激活 = 描边档，激活 = accent
+      ['.onboarding-dot', 'background', 'var(--color-border-strong)'],
+      ['.onboarding-dot.active', 'background', 'var(--color-accent)'],
+      // 主题选择卡（2026-12-08 新增步骤，第一次真正生效）
+      ['.onboarding-theme-card', 'background', 'var(--color-bg-secondary)'],
+      ['.onboarding-theme-card.selected', 'border-color', 'var(--color-accent)'],
+      ['.onboarding-theme-swatch', 'background', 'var(--color-accent)'],
     ];
     for (const [selector, prop, expected] of cases) {
       const body = ruleBody(CSS, selector);
@@ -320,106 +410,147 @@ describe('V-1：引导页的配色回到 v1.25.1（2026-10-24 产品决定）', 
       assert.equal(
         actual,
         expected,
-        `${selector} 的 ${prop} 应当是 v1.25.1 的「${expected}」，现在是「${actual}」`,
+        `${selector} 的 ${prop} 应当读「${expected}」，现在是「${actual}」—— ` +
+          '引导页必须跟着主题走，而且每个表面读的令牌要对应它的层级。',
       );
     }
   });
 
-  it('A3 深色态的覆盖必须成套、不得半途而废（钉的是**长相**的完整性）', () => {
-    // 引导页现在又是**写死配色**了 ⇒ 每一处浅色都必须有对应的深色覆盖，
-    // 否则深色态会留下一块「浅色补丁」（在黑底上刺眼、或在浅色底上不可读）。
-    // ⇒ 这里钉的是 v1.25.1 那**一整套**深色覆盖的清单：
-    //   少一条 ⇒ 半途而废（红）；多一条 ⇒ 同样是改了长相（红）。
-    const expected = [
-      '.dark .onboarding-btn-secondary',
-      '.dark .onboarding-btn-secondary:hover',
-      '.dark .onboarding-btn-skip:hover',
-      '.dark .onboarding-card-inner',
-      '.dark .onboarding-description',
-      '.dark .onboarding-dot',
-      '.dark .onboarding-feature-card',
-      '.dark .onboarding-feature-title',
-      '.dark .onboarding-icon-wrapper',
-      '.dark .onboarding-kbd',
-      '.dark .onboarding-overlay',
-      '.dark .onboarding-shortcut-desc',
-      '.dark .onboarding-shortcut-item',
-      '.dark .onboarding-spotlight-ring',
-      '.dark .onboarding-theme-card',
-      '.dark .onboarding-theme-card.selected',
-      '.dark .onboarding-theme-name',
-      '.dark .onboarding-title',
-      '.dark .onboarding-version-badge',
-    ];
+  it('A3 引导页不得有任何 `.dark .onboarding-*` 覆盖（令牌自带明暗）', () => {
+    // 主题文件用 `[data-theme=x]` 给浅色、`html.dark [data-theme=x]` 给深色
+    // ⇒ 读令牌就自动跟着明暗走。此时再手写 `.dark .onboarding-*`，等于在令牌
+    // 之上又抄了一套写死色 —— 那正是这次要拆掉的东西，也是「六套主题里只有
+    // 一套好看」的根因（写死的那套只对某一个主题成立）。
     const actual = [
       ...new Set(
         cssRules(CSS)
           .map(r => r.selector)
-          .filter(sel => sel.startsWith('.dark .onboarding-')),
+          .filter(sel => /(^|[\s,])\.dark\s+\.onboarding-/.test(sel)),
       ),
     ].sort();
     assert.deepEqual(
       actual,
-      expected,
-      '引导页的 `.dark` 覆盖与 v1.25.1 的那一整套不一致 —— ' +
-        '深色态要么半途而废（少一条）、要么被改了长相（多一条）。',
+      [],
+      `引导页里还有 ${actual.length} 条深色态覆盖：${actual.join('、')} —— ` +
+        '令牌已经自带明暗，再写一套覆盖等于把配色重新钉死在某一个主题上。',
     );
   });
 
-  it('A4 白字压主按钮底必须 ≥ 4.5:1（钉的是**安全**）', () => {
-    // ⚠️ 这条**不是**长相，是**安全** —— 它没有跟着回退而变松：
-    //   2026-10-23 之前它是「白字压 #667eea = 3.66:1 ⇒ 改用 --color-accent-fg」；
-    //   2026-10-24 配色回到 v1.25.1 ⇒ 断言从「必须用令牌」改成
-    //   「**无论怎么实现都必须达标**」⇒ 判据只变严了，没变松。
+  it('A4 主按钮的字压在底色上必须 ≥ 4.5:1，6 套主题 × 明暗都要达标（钉的是**安全**）', () => {
+    // ⚠️ 这条**不是**长相，是**安全** —— 它从 2026-10-23 起就没松过：
+    //   当时是「白字压 #667eea = 3.66:1 ⇒ 改用 --color-accent-fg」；
+    //   2026-10-24 回退时改成「无论怎么实现都必须达标」；
+    //   2026-12-08 主题化之后**升级成 12 个状态全测**（判据只变严，没变松）。
     //
-    // ⚠️ 这一条**刻意不钉具体色值**，它钉的是**不变量**
-    //   （白字压主按钮底 ≥ 4.5:1）⇒ 将来色板若再被打开（换紫、换渐变两端、
-    //   把白字换成浅灰），这一条依然有效 —— 它是 A1/A2（长相）之外的兜底。
+    // 为什么必须 12 态：引导页现在跟随主题 ⇒ 主按钮的底色是**六套主题各自的**
+    // accent，字色是各自的 accent-fg。只测一套等于只保了一套主题的可读性，
+    // 另外五套随时可能掉到 3:1 以下（浅色 accent 配白字就是典型）。
     //
-    //   渐变的**每一端**都可能出现 ⇒ 取较差的那端算。
-    const body = ruleBody(CSS, '.onboarding-btn-primary');
-    assert.ok(body, 'onboarding.css 里找不到 .onboarding-btn-primary —— 判据锚点丢了');
-    assert.equal(
-      declValue(body, 'color'),
-      'white',
-      '主按钮的文字应当是白字（v1.25.1 的口径）',
-    );
-    const bg = declValue(body, 'background');
-    const stops = [...bg.matchAll(/#[0-9a-fA-F]{3,8}/g)].map(m => m[0]);
-    assert.ok(stops.length > 0, '主按钮的底色应当是渐变（至少要有一个色标）');
-    const worst = Math.min(...stops.map(s => contrastRatio('#ffffff', s)));
-    assert.ok(
-      worst >= 4.5,
-      `白字压主按钮底只有 ${worst.toFixed(2)}:1（最差的一端 ${stops.join('、')}）—— ` +
-        '14px 粗体正文要 4.5:1（WCAG AA）。v1.25.1 的 #667eea 只有 3.66:1，' +
-        '所以那一端必须用加深刻一档的 #5b5bd6。',
+    // 先钉接线（A2 已钉），再钉「接线之后的实际结果达标」——
+    // 两者缺一不可：只钉接线不测对比度，换一个浅 accent 主题就瞎了。
+    const btn = ruleBody(CSS, '.onboarding-btn-primary');
+    assert.ok(btn, 'onboarding.css 里找不到 .onboarding-btn-primary —— 判据锚点丢了');
+    assert.equal(declValue(btn, 'color'), 'var(--color-accent-fg)', '主按钮字色必须读 --color-accent-fg');
+    assert.equal(declValue(btn, 'background'), 'var(--color-accent)', '主按钮底色必须读 --color-accent');
+
+    const failures: string[] = [];
+    for (const theme of THEMES) {
+      for (const dark of [false, true]) {
+        const body = themeBlock(theme, dark);
+        assert.ok(
+          body,
+          `src/styles/themes/${theme}.css 里找不到 ${dark ? '深色' : '浅色'}主题块 —— 判据锚点丢了`,
+        );
+        const accent = declValue(body, '--color-accent');
+        const fg = declValue(body, '--color-accent-fg');
+        assert.ok(accent, `${theme}${dark ? '/dark' : '/light'} 没有定义 --color-accent`);
+        assert.ok(fg, `${theme}${dark ? '/dark' : '/light'} 没有定义 --color-accent-fg`);
+        const ratio = contrastRatio(accent, fg);
+        if (ratio < 4.5) {
+          failures.push(
+            `${theme}/${dark ? 'dark' : 'light'}：accent-fg ${fg} 压 accent ${accent} = ${ratio.toFixed(2)}:1`,
+          );
+        }
+      }
+    }
+    assert.deepEqual(
+      failures,
+      [],
+      `主按钮文字对比度不足 4.5:1（WCAG AA 正文线）：\n  ${failures.join('\n  ')}\n` +
+        '引导页跟随主题之后，主按钮的配色由**主题**决定 ⇒ 修的是主题里的 ' +
+        '--color-accent-fg（深色 accent 配深字、浅色 accent 配白字），不是改引导页。',
     );
   });
 
-  it('引导页用的每个主题令牌都必须在 global.css 里定义过', () => {
+  it('A5 引导页用到的每个令牌都必须真的定义过（global 或六套主题之一）', () => {
     const global = read('src/styles/global.css');
-    const used = [...CSS.matchAll(/var\((--color-[\w-]+)\)/g)].map(m => m[1]);
+    const themeCss = THEMES.map(t => read(`src/styles/themes/${t}.css`)).join('\n');
+    const used = [...CSS.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]);
     assert.ok(
       used.length > 0,
-      '引导页应当至少有一处用主题令牌（2026-10-20 的两处对比度修复走的就是令牌）',
+      '引导页应当至少有一处用主题令牌（2026-12-08 起应当**全是**令牌）',
     );
-    for (const name of new Set(used)) {
-      assert.ok(
-        global.includes(`${name}:`),
-        `引导页用了 ${name}，但 global.css 里没有定义它 —— 浏览器会当成无效值，颜色会继承父色`,
-      );
-    }
+    const missing = [...new Set(used)].filter(
+      name => !global.includes(`${name}:`) && !themeCss.includes(`${name}:`),
+    );
+    assert.deepEqual(
+      missing,
+      [],
+      `引导页用了 ${missing.join('、')}，但 global.css 与六套主题里都没有定义 —— ` +
+        '浏览器会当成无效值，颜色会继承父色（在某些主题下变成透明或黑字黑底）。',
+    );
   });
 
-  // ── 实测变异（2026-10-24 那一轮，编号见文件头的表）──────────────────
-  // M1  主按钮首色改回 #667eea        ⇒ A1 + A4 变红（对比度 3.66:1）
-  // M2  标题色改回 var(--color-text-primary)  ⇒ A2 变红
-  // M3  卡片内层底色改回 var(--color-bg-elevated) ⇒ A2 变红
-  // M4  删掉 .dark .onboarding-title   ⇒ A2 + A3 变红（深色态半途而废）
-  // M5  描述色换成色板外的 #71717a     ⇒ A1 + A2 变红
-  // M6  主按钮渐变换成色板内的浅色对    ⇒ **只有 A4** 变红
-  // M7  主按钮白字换成浅灰 #d1d5db     ⇒ **只有 A4** 变红
-  // ⇒ M6 / M7 是 A4 **独立**检测力的证据（主按钮不钉在 A2 里）。
+  it('A7 引导页的每个类名都必须真的有组件在用（不许再长出死样式）', () => {
+    // 2026-12-08 删掉了「快捷键」那一族五条样式（零消费者）。这条护栏是
+    // 为了让它们别长回来 —— 死样式在主题化改造里会制造**假工作量**
+    // （以为要给它补令牌），也会让对比度扫描去算一个用户永远看不到的表面。
+    const RENDERERS = [
+      'src/components/onboarding/OnboardingSteps.tsx',
+      'src/components/onboarding/OnboardingGuide.tsx',
+      'src/components/onboarding/Spotlight.tsx',
+      'src/components/onboarding/OnboardingGlyph.tsx',
+    ];
+    const rendered = RENDERERS.map(f => read(f)).join('\n');
+    const classes = [...new Set(
+      [...CSS.matchAll(/\.(onboarding-[a-z0-9-]+)/g)].map(m => m[1]),
+    )].sort();
+    assert.ok(classes.length > 0, '引导页 CSS 里一个 onboarding-* 类都没扫到 —— 扫描器坏了');
+    const orphans = classes.filter(c => !rendered.includes(c));
+    assert.deepEqual(
+      orphans,
+      [],
+      `这些类名在 CSS 里定义着，但没有任何组件渲染它们：${orphans.join('、')} —— ` +
+        '要么接进组件，要么删掉（死样式会骗过对比度扫描、并在改造时制造假工作量）。',
+    );
+  });
+
+  it('A6 v1.25.1 的旧色板一个都不许再出现在引导页里（反向护栏）', () => {
+    // 这条钉的是**这次推翻本身**：旧色板是被明确废弃的长相。
+    // 有人把它抄回去（哪怕只抄一个色）⇒ 红。
+    // 它不定义「允许什么」（那是 A2 的事），只定义「不许回到什么」。
+    const present = V1251_PALETTE.filter(hex => CSS.toLowerCase().includes(hex));
+    assert.deepEqual(
+      present,
+      [],
+      `引导页里又出现了 v1.25.1 旧色板的值 ${present.join('、')} —— ` +
+        '2026-12-08 已改为跟随主题，这套值属于被废弃的长相。',
+    );
+  });
+
+  // ── 实测变异（2026-12-08，每一条都真的跑过，括号里是实际红灯数）─────────
+  //
+  //   M1  `.onboarding-title` 的色改成 var(--color-danger)        ⇒ A2（1 条）
+  //   M2  `.onboarding-title` 的色改成写死 #111827                ⇒ A1 + A2 + A6（3 条）
+  //   M3  加回 `.dark .onboarding-title { color: #f9fafb }`       ⇒ A1 + A3 + A6（3 条）
+  //   M4  主按钮字色改成 var(--color-text-primary)                ⇒ A2 + A4（2 条）
+  //   M5  claude 浅色块的 accent-fg 改成 #ffffff                  ⇒ **只有 A4**（1 条）
+  //   M6  往引导页抄回一个 #5b5bd6                                ⇒ A1 + A6（2 条）
+  //   M7  标题色改成一个不存在的令牌 var(--color-nope)            ⇒ A2 + A5（2 条）
+  //
+  // ⇒ M5 是 A4 **独立**检测力的证据：只动主题里的令牌、不碰引导页，
+  //   只有「实测 12 态对比度」那一条会红 —— 说明 A4 不是在复述 A2 的接线检查。
+  //   M6 同理是 A6 的：A1 已经会红（写死色），A6 额外钉住「回到旧色板」这件事。
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

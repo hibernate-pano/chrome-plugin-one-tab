@@ -387,10 +387,13 @@ describe('引导弹层：键盘与焦点', () => {
   });
 
   it('每个步骤标题可被聚焦（切步播报）', () => {
+    // 2026-12-08：步骤数 6 → 7（新增「先挑个顺眼的主题」那一步）。
+    // 这是产品决定（引导页全面主题化），不是扫描器坏了 —— 所以这里跟着改
+    // 计数，而不是把新步骤的标题去掉 tabIndex。
     const titles = ONBOARDING_STEPS.split('onboarding-title').length - 1;
-    assert.equal(titles, 6, '应覆盖 6 个步骤标题');
+    assert.equal(titles, 7, '应覆盖 7 个步骤标题');
     const focusable = ONBOARDING_STEPS.split('<h2 tabIndex={-1} className="onboarding-title">').length - 1;
-    assert.equal(focusable, 6, '每个步骤标题都要带 tabIndex={-1}');
+    assert.equal(focusable, 7, '每个步骤标题都要带 tabIndex={-1}');
   });
 
   // ── 2026-11-06：步骤点的可访问名必须与可见标题**一致** ────────────────
@@ -401,11 +404,11 @@ describe('引导弹层：键盘与焦点', () => {
   it('步骤点的可访问名与那一步的可见标题逐字一致', () => {
     const titles = [...ONBOARDING_STEPS.matchAll(/<h2 tabIndex=\{-1\} className="onboarding-title">([^<]+)<\/h2>/g)]
       .map(m => m[1].trim());
-    assert.equal(titles.length, 6, `只找到 ${titles.length} 个可见标题，扫描器可能坏了`);
+    assert.equal(titles.length, 7, `只找到 ${titles.length} 个可见标题，扫描器可能坏了`);
 
     const guide = read('../src/components/onboarding/OnboardingGuide.tsx');
     const stepTitles = [...guide.matchAll(/title:\s*'([^']+)'/g)].map(m => m[1]);
-    assert.equal(stepTitles.length, 6, `STEPS 里只找到 ${stepTitles.length} 个 title`);
+    assert.equal(stepTitles.length, 7, `STEPS 里只找到 ${stepTitles.length} 个 title`);
     assert.deepEqual(
       stepTitles,
       titles,

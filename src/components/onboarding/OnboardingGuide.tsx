@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Spotlight } from './Spotlight';
 import {
     WelcomeStep,
+    ThemeStep,
     SaveTabsStep,
     SearchStep,
     RestoreStep,
@@ -47,7 +48,13 @@ const STEPS: StepConfig[] = [
     // ⚠️ 2026-11-06：这些 title 是**步骤点按钮的可访问名**（"第 N 步: …"），
     // 必须与每一步的可见标题**一致** —— 否则读屏用户听到的是一句与屏幕上
     // 不同的说法（同一屏两套说法，比只说错一句更糟）。
-    { title: '把工作现场存下来，之后再打开' },
+    { title: '一窗标签，收成一个会话' },
+    // 2026-12-08：主题选择步骤。**故意没有 spotlightTarget** —— 主题卡就在
+    // 引导卡片内部，而引导遮罩覆盖整个视口、没有点击处理器（聚光灯指向的
+    // 页面元素在引导期间点不到，见 SaveTabsStep 里 2026-10-09 P1-2 的说明）。
+    // 这一步是**可交互**的（点主题卡立刻换主题），所以不能用聚光灯那套
+    // 「阅读态」的锚点逻辑 —— 不设目标 = 不高亮任何东西，卡片自己就是焦点。
+    { title: '先挑个顺眼的主题' },
     // 2026-10-07 P1-3：aria-label 补上了「并关闭这些标签页」（保存会清空当前
     // 窗口，必须让用户在被清空前就知道）。锚点必须同步——a11yLists 有一条守卫
     // 断言「选择器能命中真实元素」，正是为了拦住「改文案后引导高亮静默消失」。
@@ -68,7 +75,7 @@ const STEPS: StepConfig[] = [
     // ⚠️ aria-label 里用的是中文顿号「、」，不是 ASCII 逗号 ——
     //    Spotlight 的 splitSelectorChain 按顶层逗号拆候选链，ASCII 逗号
     //    会把一个候选劈成两个（引号内的逗号不受影响，但这里不必冒险）。
-    { title: '按会话名、标题或 URL 找', spotlightTarget: '[aria-label="搜索会话名、标签标题或 URL"]' },
+    { title: '三种都能搜', spotlightTarget: '[aria-label="搜索会话名、标签标题或 URL"]' },
     {
         title: '恢复之后，那条记录会从列表里消失',
         // 2026-10-22 审计 P0-1：这里原本只有恢复按钮一个候选，而**全新安装时
@@ -85,7 +92,7 @@ const STEPS: StepConfig[] = [
             'button[aria-label^="在当前窗口打开整个会话"], button[aria-label^="在新窗口恢复整个会话"], button[aria-label^="在新窗口恢复所有匹配标签"], [aria-label="搜索会话名、标签标题或 URL"]',
     },
     { title: '换台设备也能找回', spotlightTarget: '[aria-label="菜单"]' },
-    { title: '开始保存第一个会话' },
+    { title: '先存一个试试' },
 ];
 
 const TOTAL_STEPS = STEPS.length;
@@ -220,11 +227,15 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ onComplete }) 
     const renderStep = () => {
         switch (currentStep) {
             case 0: return <WelcomeStep version={version.current} />;
-            case 1: return <SaveTabsStep />;
-            case 2: return <SearchStep />;
-            case 3: return <RestoreStep />;
-            case 4: return <SyncStep />;
-            case 5: return <ReadyStep />;
+            // 2026-12-08：主题步骤插在欢迎之后 —— 用户选完，后面每一步都
+            // 立刻以新主题渲染，「引导页的主题 = 插件的主题」当场可见。
+            // 放最后一步就做不到这一点（用户走完才看到效果）。
+            case 1: return <ThemeStep />;
+            case 2: return <SaveTabsStep />;
+            case 3: return <SearchStep />;
+            case 4: return <RestoreStep />;
+            case 5: return <SyncStep />;
+            case 6: return <ReadyStep />;
             default: return null;
         }
     };

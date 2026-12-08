@@ -3,13 +3,14 @@ import React from 'react';
 import { saveAndCloseLabel } from '@/components/layout/saveActionCopy';
 import { MENU_LOGIN_LABEL } from '@/components/common/menuLabels';
 // 审计 H-4：「拉回」= **合并**（不覆盖）这件事，空态那侧已经说对了。
-// 同一个语义不许两处实现 ⇒ 这里复用同一个常量，不另造一句中文。
 // （`emptyStateActions.ts` 不 import 任何东西 ⇒ 引入它不会带来循环依赖。）
 import { EMPTY_STATE_ACTION_HINT } from '@/components/tabs/emptyStateActions';
 // 审计 WC-6：锁定**不阻止**删除整个会话，「删除所有会话」照样会删掉锁定会话。
 // 锁定卡片与删除卡片说的是同一件事 ⇒ 一个出处、两处引用（措辞抄 README/商店页）。
 import { LOCK_DELETE_BOUNDARY } from '@/components/onboarding/onboardingCopy';
 import { OnboardingGlyph, type GlyphName } from './OnboardingGlyph';
+import { useTheme } from '@/contexts/ThemeContext';
+import { THEME_STYLES, type ThemeStyle } from '@/types/tab';
 
 /**
  * 引导各步内容。
@@ -42,40 +43,106 @@ export const WelcomeStep: React.FC<{ version: string }> = ({ version }) => (
     <div className="onboarding-icon-wrapper" aria-hidden="true">
       <OnboardingGlyph name="stack" size={32} />
     </div>
-    <h2 tabIndex={-1} className="onboarding-title">把工作现场存下来，之后再打开</h2>
+    <h2 tabIndex={-1} className="onboarding-title">一窗标签，收成一个会话</h2>
     <div className="flex justify-center">
       <span className="onboarding-version-badge">v{version}</span>
     </div>
     <p className="onboarding-description">
-      当前窗口的标签页可以收成一个会话
+      几十个标签翻不过来的时候
       <br />
-      之后按名字、标题或网址找回来
+      把它整窗存成一个会话，下次一起打开
     </p>
-    <div className="onboarding-feature-grid">
-      <div className="onboarding-feature-card">
-        <div className="onboarding-feature-icon" aria-hidden="true">
-          <OnboardingGlyph name="save" />
-        </div>
-        <div className="onboarding-feature-title">保存</div>
-        <div className="onboarding-feature-desc">把这一窗收成一个会话</div>
-      </div>
-      <div className="onboarding-feature-card">
-        <div className="onboarding-feature-icon" aria-hidden="true">
-          <OnboardingGlyph name="search" />
-        </div>
-        <div className="onboarding-feature-title">搜索</div>
-        <div className="onboarding-feature-desc">按会话名或标签内容找</div>
-      </div>
-      <div className="onboarding-feature-card">
-        <div className="onboarding-feature-icon" aria-hidden="true">
-          <OnboardingGlyph name="open" />
-        </div>
-        <div className="onboarding-feature-title">恢复</div>
-        <div className="onboarding-feature-desc">默认在当前窗口里打开</div>
-      </div>
-    </div>
+    {/* ── 2026-12-08：这里原来还有三张卡（保存 / 搜索 / 恢复）────────────
+     * 删掉的理由是**节奏**，不是省事：
+     *   ① 这三张卡说的三件事，后面第 3、4、5 步各自用整整一屏重讲一遍
+     *      ⇒ 首屏在「预告」，后面在「正片」，同一件事说两遍；
+     *   ② 六步里每一步都是「图标 + 标题 + 两行说明 + N 张卡」的同一个模子，
+     *      平均用力 ⇒ 用户看完不知道哪一步才是重点；
+     *   ③ 首屏该回答的是「这是什么」，不是「这个产品有哪些功能」。
+     * ⇒ 首屏只留一句「它替你做什么」，把全部卡片让给第 3 步（保存，
+     *   唯一的核心动作）。节奏因此变成：轻（欢迎）→ 换形态（主题）→
+     *   重（保存）→ 中（搜索 / 恢复 / 同步）→ 轻（开始）。
+     */}
   </div>
 );
+
+/**
+ * 主题选择步骤（2026-12-08 新增）。
+ *
+ * ── 为什么放在第 2 步（欢迎之后）──────────────────────────────────────
+ *
+ * 用户在这里选完，**后面每一步都立刻以新主题渲染** —— 「引导页的主题 =
+ * 插件的主题」这件事不用解释，选完就看得见。放最后一步就做不到这一点。
+ *
+ * ── 与设置页的 ThemeStyleSelector 是什么关系 ─────────────────────────────
+ *
+ * 同一个真相源：两边都调 `useTheme().setThemeStyle`，写的是 Redux 里同一份
+ * `settings.themeStyle` ⇒ **不存在两份状态**。用户在引导页选完，设置页
+ * 打开就是那个值；反过来在设置页换了，下次引导（或重看引导）也读得到。
+ * 这就是「通过设定引导页的主题可以同步设定整个插件的主题，反之亦然」。
+ *
+ * ⚠️ 这里**不复制** ThemeStyleSelector 的卡片结构：那个组件是为 256px 宽的
+ *    下拉菜单设计的（两列、带预览线框、折叠态），塞进引导页会把这一步撑成
+ *    两屏。引导页只要「色块 + 名字」，够认就行 —— 精细挑选留给设置页。
+ *
+ * ── 为什么色块要带 data-theme ────────────────────────────────────────────
+ *
+ * 每张卡自己带 `data-theme={主题 id}` ⇒ 卡内的 `.onboarding-theme-swatch`
+ * 读的是**那个主题自己的** `--color-accent`，而不是当前主题的。
+ * 与 `ThemeStyleSelector` 的 `ThemePreviewCard` 同一个手法。
+ * 不这么做的话，六张色块会全是同一个颜色，等于没有预览。
+ */
+const THEME_LABELS: Record<ThemeStyle, { label: string; desc: string }> = {
+  legacy: { label: '原始', desc: '默认' },
+  creamy: { label: '奶油', desc: '暖' },
+  prism: { label: '棱镜', desc: '玻璃' },
+  apple: { label: 'Apple', desc: '系统' },
+  chrome: { label: 'Chrome', desc: '原生' },
+  claude: { label: 'Claude', desc: '纸感' },
+};
+
+export const ThemeStep: React.FC = () => {
+  const { themeStyle, setThemeStyle, isTransitioning } = useTheme();
+
+  return (
+    <div className="onboarding-content">
+      <div className="onboarding-icon-wrapper" aria-hidden="true">
+        <OnboardingGlyph name="theme" size={32} />
+      </div>
+      <h2 tabIndex={-1} className="onboarding-title">先挑个顺眼的主题</h2>
+      {/* 2026-12-08：这里刻意**不用** `<br />` 硬断行。
+       * 六步原本每一段说明都恰好断成两行 —— 那个「节拍」本身就是模板感的
+       * 来源之一。让文字按容器宽度自然折行，长短随内容走。 */}
+      <p className="onboarding-description">
+        这六套就是插件本体的配色，选好之后后面每一步都按它显示；以后在设置里也能改
+      </p>
+      <div className="onboarding-theme-grid" role="radiogroup" aria-label="选择主题">
+        {THEME_STYLES.map((style) => {
+          const isSelected = themeStyle === style;
+          return (
+            <button
+              key={style}
+              type="button"
+              data-theme={style}
+              role="radio"
+              aria-checked={isSelected}
+              aria-label={`${THEME_LABELS[style].label}主题`}
+              disabled={isTransitioning}
+              onClick={() => {
+                if (style !== themeStyle) setThemeStyle(style);
+              }}
+              className={`onboarding-theme-card${isSelected ? ' selected' : ''}`}
+            >
+              <span className="onboarding-theme-swatch" aria-hidden="true" />
+              <div className="onboarding-theme-name">{THEME_LABELS[style].label}</div>
+              <div className="onboarding-theme-desc">{THEME_LABELS[style].desc}</div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const SaveTabsStep: React.FC = () => (
   <div className="onboarding-content">
@@ -183,11 +250,9 @@ export const SearchStep: React.FC = () => (
     <div className="onboarding-icon-wrapper" aria-hidden="true">
       <OnboardingGlyph name="search" size={32} />
     </div>
-    <h2 tabIndex={-1} className="onboarding-title">按会话名、标题或 URL 找</h2>
+    <h2 tabIndex={-1} className="onboarding-title">三种都能搜</h2>
     <p className="onboarding-description">
-      三种都能搜：会话名、标签标题、URL
-      <br />
-      结果先按会话归组，再展开命中的标签
+      会话名、标签标题、URL 都行。结果先按会话归组，再展开命中的标签
     </p>
     <div className="onboarding-feature-grid">
       <div className="onboarding-feature-card">
@@ -423,11 +488,9 @@ export const ReadyStep: React.FC = () => (
     <div className="onboarding-icon-wrapper" aria-hidden="true">
       <OnboardingGlyph name="check" size={32} />
     </div>
-    <h2 tabIndex={-1} className="onboarding-title">开始保存第一个会话</h2>
+    <h2 tabIndex={-1} className="onboarding-title">先存一个试试</h2>
     <p className="onboarding-description">
-      点顶部的「{saveAndCloseLabel}」收走这一窗
-      <br />
-      需要跨设备时，再到菜单里开启同步
+      点顶部的「{saveAndCloseLabel}」，这一窗就收进去了。想跨设备用，再去菜单里开同步
     </p>
   </div>
 );
