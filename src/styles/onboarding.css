@@ -464,10 +464,14 @@ html body .onboarding-overlay:focus-visible {
     outline-offset: 2px;
 }
 
-/* 换主题的那一小段过渡期里禁用点击，避免连点把主题来回切。
-   用透明度而不是换一套灰 —— 灰底会盖掉色块本身，用户就看不到自己在选什么。 */
+/* 换主题的那一小段过渡期（ThemeContext 的 250ms）里禁用点击，避免连点
+   把主题来回切。
+   ⚠️ 这里**刻意不降低 opacity**：禁用发生在「颜色正在变」的那 250ms 里，
+      而这一屏的全部意义就是让用户看见颜色变了 —— 一压暗，最该看清的
+      那一下反而被一片灰盖住，看着像闪了个 bug。
+      250ms 的不可点本身无人察觉，不需要再补一个视觉提示；
+      光标保留 progress 只是给「手快连点」的人一个交代。 */
 .onboarding-theme-card:disabled {
-    opacity: 0.6;
     cursor: progress;
 }
 

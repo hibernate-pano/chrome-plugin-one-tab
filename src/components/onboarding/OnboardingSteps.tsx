@@ -116,7 +116,23 @@ export const ThemeStep: React.FC = () => {
       <p className="onboarding-description">
         这六套就是插件本体的配色，选好之后后面每一步都按它显示；以后在设置里也能改
       </p>
-      <div className="onboarding-theme-grid" role="radiogroup" aria-label="选择主题">
+      {/* ⚠️ 这里**故意不用** role="radiogroup" / role="radio"。
+       *
+       * radiogroup 的约定是「方向键在组内移动选中项」，而引导自己的键盘
+       * 映射（onboardingKeymap.ts）把 ArrowRight / ArrowLeft 定义成
+       * 「下一步 / 上一步」，且 CONTROL_ACTIVATION_KEYS 只放行 Enter 和
+       * 空格 —— 方向键不归控件消费。两者直接冲突：读屏用户听到
+       * 「单选按钮，6 选 1」后按方向键，整篇引导会跳到下一步，而不是换主题。
+       *
+       * ⇒ 用普通按钮 + aria-pressed 表达「当前选的是哪个」：
+       *   · Tab 在六张卡之间移动（它们是按钮，天然可聚焦）；
+       *   · Enter / 空格选中（控件自己的激活键，引导不接管）；
+       *   · 方向键继续驱动步骤机，与引导其余部分一致。
+       * 语义上没有假装成 radiogroup，读屏就不会承诺一个不存在的交互。
+       *
+       * role="group" 只是给这六张卡一个共同的名字（group 不隐含任何
+       * 键盘约定），让读屏用户知道它们是一组。 */}
+      <div className="onboarding-theme-grid" role="group" aria-label="选择主题">
         {THEME_STYLES.map((style) => {
           const isSelected = themeStyle === style;
           return (
@@ -124,9 +140,7 @@ export const ThemeStep: React.FC = () => {
               key={style}
               type="button"
               data-theme={style}
-              role="radio"
-              aria-checked={isSelected}
-              aria-label={`${THEME_LABELS[style].label}主题`}
+              aria-pressed={isSelected}
               disabled={isTransitioning}
               onClick={() => {
                 if (style !== themeStyle) setThemeStyle(style);
