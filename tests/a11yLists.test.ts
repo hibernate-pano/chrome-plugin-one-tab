@@ -386,11 +386,44 @@ describe('引导弹层：键盘与焦点', () => {
     assert.ok(ONBOARDING_GUIDE.includes('aria-modal="true"'), '不应删掉 aria-modal');
   });
 
+  // ── 2026-12-08：引导里不许出现 radiogroup / radio ──────────────────────
+  //
+  // 主题选择那一步有六个「六选一」的按钮，按 WAI-ARIA 的第一直觉应该写
+  // role="radiogroup" + role="radio"。但引导自己的键盘映射把
+  // ArrowRight / ArrowLeft 定义成「下一步 / 上一步」，而
+  // CONTROL_ACTIVATION_KEYS 只放行 Enter / 空格 ⇒ **方向键不归控件消费**。
+  // 两者冲突的后果很具体：读屏用户听到「单选按钮，6 选 1」后按方向键，
+  // 整篇引导会跳到下一步，而不是换主题 —— 声明了一个不存在的交互。
+  //
+  // ⇒ 判据：引导里不得出现 role="radio" / role="radiogroup"。
+  //   六选一用「普通按钮 + aria-pressed」表达（Tab 移动、Enter/空格选中、
+  //   方向键继续驱动步骤机），与引导其余部分一致。
+  //   真要恢复 radiogroup，必须同时给方向键做组内导航并让步骤机放行 ——
+  //   那时把这条断言连同理由一起改掉，而不是直接删。
+  it('不得使用 role="radio"/"radiogroup"（方向键归步骤机，会与组内导航打架）', () => {
+    const code = ONBOARDING_STEPS.replace(/\/\*[\s\S]*?\*\//g, ' ');
+    assert.doesNotMatch(
+      code,
+      /role=["']radio(group)?["']/,
+      '引导里出现了 role="radio"/"radiogroup" —— 它承诺方向键在组内切换，' +
+        '而引导把 ArrowRight/ArrowLeft 用作「下一步/上一步」，两者会打架。' +
+        '六选一请用「普通按钮 + aria-pressed」。'
+    );
+    assert.match(
+      code,
+      /aria-pressed=\{isSelected\}/,
+      '主题选择卡必须用 aria-pressed 表达「当前选的是哪个」'
+    );
+  });
+
   it('每个步骤标题可被聚焦（切步播报）', () => {
+    // 2026-12-08：步骤数 6 → 7（新增「先挑个顺眼的主题」那一步）。
+    // 这是产品决定（引导页全面主题化），不是扫描器坏了 —— 所以这里跟着改
+    // 计数，而不是把新步骤的标题去掉 tabIndex。
     const titles = ONBOARDING_STEPS.split('onboarding-title').length - 1;
-    assert.equal(titles, 6, '应覆盖 6 个步骤标题');
+    assert.equal(titles, 7, '应覆盖 7 个步骤标题');
     const focusable = ONBOARDING_STEPS.split('<h2 tabIndex={-1} className="onboarding-title">').length - 1;
-    assert.equal(focusable, 6, '每个步骤标题都要带 tabIndex={-1}');
+    assert.equal(focusable, 7, '每个步骤标题都要带 tabIndex={-1}');
   });
 
   // ── 2026-11-06：步骤点的可访问名必须与可见标题**一致** ────────────────
@@ -401,11 +434,11 @@ describe('引导弹层：键盘与焦点', () => {
   it('步骤点的可访问名与那一步的可见标题逐字一致', () => {
     const titles = [...ONBOARDING_STEPS.matchAll(/<h2 tabIndex=\{-1\} className="onboarding-title">([^<]+)<\/h2>/g)]
       .map(m => m[1].trim());
-    assert.equal(titles.length, 6, `只找到 ${titles.length} 个可见标题，扫描器可能坏了`);
+    assert.equal(titles.length, 7, `只找到 ${titles.length} 个可见标题，扫描器可能坏了`);
 
     const guide = read('../src/components/onboarding/OnboardingGuide.tsx');
     const stepTitles = [...guide.matchAll(/title:\s*'([^']+)'/g)].map(m => m[1]);
-    assert.equal(stepTitles.length, 6, `STEPS 里只找到 ${stepTitles.length} 个 title`);
+    assert.equal(stepTitles.length, 7, `STEPS 里只找到 ${stepTitles.length} 个 title`);
     assert.deepEqual(
       stepTitles,
       titles,

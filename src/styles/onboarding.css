@@ -1,24 +1,38 @@
 /* ====================================
    用户引导（Onboarding）样式
 
-   ── 2026-10-24：引导页配色回到 v1.25.1（产品负责人的决定）─────────────
-   2026-10-23 审计 V-1 曾把这一页整体改读主题令牌（主按钮读 --color-accent、
-   卡片描边读单色 accent、标题读 --color-text-primary、卡片底读
-   --color-bg-elevated ……）。
-   产品负责人随后要求「界面回到 v1.25.1 的样子」⇒ **配色整体退回 v1.25.1**：
-   5 色彩虹描边、紫蓝渐变主按钮、写死的标题/说明色、`.dark` 独立配色。
-   （这属于**长相**；功能与结构一条没动。）
+   ── 2026-12-08：引导页全面主题化（推翻 2026-10-24 的决定）─────────────
+   2026-10-23 审计 V-1 曾把这一页整体改读主题令牌；2026-10-24 产品负责人
+   要求「界面回到 v1.25.1 的样子」，把它整体退回写死配色（彩虹渐变描边、
+   紫蓝渐变主按钮、写死的标题/说明色、`.dark` 独立覆盖）。
 
-   **保留的 1.26.0 成果（不能退，退了就出事）**：
-   ① 两条焦点环抑制规则 —— 第一屏标题上那圈 2px 蓝框的修复。
-      判据见 tests/guards/onboardingTitleFocusRing.test.ts（它算**特异度**，
-      不是「文件里有没有 outline: none」）。
+   **2026-12-08 产品负责人推翻那条决定**：理由是引导页在新用户第一眼出现，
+   却是全场唯一不跟主题走的一页 —— 6 套主题下它长得完全一样（紫蓝彩虹），
+   而插件主体早已换成暖纸 / 毛玻璃 / 系统质感等风格 ⇒ 引导页像另一个产品的。
+
+   ⇒ 现在：**所有颜色读主题令牌，不再有任何写死的色值，也不再有 `.dark` 覆盖**
+   （令牌自己带明暗两套：主题文件里 `[data-theme=x]` 是浅色、`html.dark [data-theme=x]`
+   是深色 ⇒ 引导页只要读令牌，明暗自动跟随，不需要自己维护一份深色清单）。
+
+   ── 同时去掉的「AI 味」──────────────────────────────
+   ① **5 色彩虹渐变描边 + borderGlow 无限呼吸** —— 换成 1px 主题描边。
+      彩虹（紫→粉→橙）在任何一套主题里都不属于该主题的色相。
+   ② **紫蓝渐变主按钮** —— 换成纯 accent 实底 + accent-fg 墨色。
+   ③ **iconFloat 3 秒上下浮动、步骤横向滑入 40px** —— 无限循环的浮动是
+      模板落地页的典型动效；改掉后引导页不再自己动。
+   ④ **特性卡片 hover 上浮 + 投影** —— 引导页的卡片不是可点的，hover 反馈是假的。
+
+   ── 保留的既有成果（不能退）────────────────────────────────
+   ① 两条焦点环抑制规则（第一屏标题上那圈 2px 蓝框的修复）——
+      判据见 tests/guards/onboardingTitleFocusRing.test.ts（它算**特异度**）。
    ② `--motion-*` 动效阶梯 —— 判据见 audit20261023UiVisual.test.ts 的 V-14。
+   ③ 2026-10-20 修过的两处对比度（「跳过」与特性卡片说明走
+      `--color-text-muted`）—— 它们本来就是令牌，主题化后原样保留。
 
-   **唯一一处刻意不完全等同于 v1.25.1**：紫蓝 `#667eea` → **`#5b5bd6`**。
-   原因：v1.25.1 的白字压 #667eea 只有 **3.66:1**（14px 粗体 ⇒ 未达 AA 4.5:1）。
-   #5b5bd6 与 #667eea 是同一支紫（视觉几乎无差），实测白字 **5.37:1** ⇒ 达标。
-   ⇒ 「回到 v1.25.1」这条产品决定**不需要**牺牲任何一条对比度守卫。
+   ── 覆盖层与聚光灯仍然不主题化（刻意）──────────────────────
+   遮罩（`.onboarding-overlay`）与聚光灯暗场（`.onboarding-spotlight-ring`）
+   的作用就是**压暗背景**，主题化会让它在某些浅色主题下失效。
+   ⇒ 这两处保留写死的黑半透明，与 2026-10-24 的判断一致。
    ==================================== */
 
 /* 引导遮罩层 —— 刻意不主题化：遮罩的作用就是压暗背景。 */
@@ -33,10 +47,6 @@
     align-items: center;
     justify-content: center;
     animation: onboardingOverlayIn var(--motion-slow) var(--ease-standard);
-}
-
-.dark .onboarding-overlay {
-    background: rgba(0, 0, 0, 0.7);
 }
 
 @keyframes onboardingOverlayIn {
@@ -63,56 +73,40 @@
        卡片可视底边 y=555 ⇒ 主 CTA 完全在首屏之外，用户只能先滚一层
        才知道怎么继续。现在正文可滚，指示器与按钮固定在卡片底部。 */
     overflow: hidden;
-    border-radius: 20px;
-    padding: 2px;
+    border-radius: var(--radius-card, 20px);
+    /* 2026-12-08：不再用 2px 渐变描边（::before + mask 镂空），改 1px 主题描边。
+       少一层伪元素 ⇒ 少一层 mask 合成，主题的圆角令牌也直接生效。 */
+    border: 1px solid var(--color-border-default);
+    background: var(--color-bg-elevated);
+    box-shadow: var(--shadow-elevation-2, 0 12px 40px rgba(0, 0, 0, 0.18));
     animation: onboardingCardIn var(--motion-slow) var(--ease-standard);
 }
 
-/* 渐变边框效果 —— 5 色彩虹渐变（2026-10-24 回到 v1.25.1 的长相）。
-   v1.25.1 的原值是 #667eea→#764ba2→#f093fb→#f5576c→#fda085；
-   首色改用同一支紫的 #5b5bd6（理由见文件头：白字对比度 3.66:1 → 5.37:1）。
-   borderGlow 动画保留。 */
-.onboarding-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 20px;
-    padding: 2px;
-    background: linear-gradient(135deg, #5b5bd6 0%, #764ba2 25%, #f093fb 50%, #f5576c 75%, #fda085 100%);
-    /* mask 里的 #fff 不是「颜色」，是**遮罩的镂空形状**（纯白 = 全不透明 = 保留）。
-       它不参与配色，所以不算「写死的品牌色」。 */
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-    animation: borderGlow 4s ease-in-out infinite;
-}
-
-@keyframes borderGlow {
-
-    0%,
-    100% {
-        opacity: 0.7;
+@keyframes onboardingCardIn {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
     }
 
-    50% {
+    to {
         opacity: 1;
+        transform: translateY(0);
     }
 }
 
-/* 卡片内层 —— 回到 v1.25.1 的近白底 + 一条 `.dark` 覆盖（2026-10-24）。
-   浅色 rgba(255,255,255,.97) / 深色 rgba(30,30,40,.97)。 */
+/* 卡片内层。
+   2026-12-08：原先这里自己画底色（近白 rgba(255,255,255,.97) + `.dark` 覆盖），
+   现在底色与描边都在外层 `.onboarding-card` 上读令牌；内层只负责内边距与
+   flex 布局。少一层半透明底 ⇒ 滚动正文时不会透出底下的东西。 */
 .onboarding-card-inner {
-    background: rgba(255, 255, 255, 0.97);
-    border-radius: 18px;
+    border-radius: calc(var(--radius-card, 20px) - 1px);
     padding: 32px 28px 24px;
     position: relative;
-    /* 与 .onboarding-card 的 max-height 对齐（减去 2px×2 的渐变描边内边距）。
+    /* 与 .onboarding-card 的 max-height 对齐。
        用 flex 把正文与底部操作区分开：只有正文滚动，CTA 不随内容滚走。 */
     display: flex;
     flex-direction: column;
-    max-height: calc(85vh - 4px);
+    max-height: 85vh;
     min-height: 0;
 }
 
@@ -125,52 +119,21 @@
     scrollbar-gutter: stable;
 }
 
-.dark .onboarding-card-inner {
-    background: rgba(30, 30, 40, 0.97);
-}
-
-@keyframes onboardingCardIn {
-    from {
-        opacity: 0;
-        transform: translateY(30px) scale(0.95);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
-
-/* 步骤内容动画 */
-.onboarding-step-enter {
-    animation: stepSlideIn var(--motion-base) var(--ease-standard);
-}
-
+/* 步骤内容动画。
+   2026-12-08：去掉横向 40px 滑入（原 stepSlideIn / stepSlideInReverse）——
+   新用户快速点「下一步」时整屏横移很晃。改成只淡入，方向感交给步骤点。 */
+.onboarding-step-enter,
 .onboarding-step-enter-reverse {
-    animation: stepSlideInReverse var(--motion-base) var(--ease-standard);
+    animation: stepFadeIn var(--motion-base) var(--ease-standard);
 }
 
-@keyframes stepSlideIn {
+@keyframes stepFadeIn {
     from {
         opacity: 0;
-        transform: translateX(40px);
     }
 
     to {
         opacity: 1;
-        transform: translateX(0);
-    }
-}
-
-@keyframes stepSlideInReverse {
-    from {
-        opacity: 0;
-        transform: translateX(-40px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateX(0);
     }
 }
 
@@ -188,13 +151,12 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #d1d5db;
+    background: var(--color-border-strong);
     transition: all var(--motion-base) var(--ease-standard);
     cursor: pointer;
     /* 视觉仍是 8px 的点，命中区扩到 24×24（WCAG 2.2 SC 2.5.8 AA）。
-       用伪元素扩命中区而不是放大按钮：放大按钮会改点与点之间的视觉间距，
-       而这一页的间距是 v1.25.1 定下的长相。相邻命中区在 8px 的间隙里
-       各让一半，点“两个点中间”仍会落到其中一个，不会点到空白。 */
+       用伪元素扩命中区而不是放大按钮：放大按钮会改点与点之间的视觉间距。
+       相邻命中区在 8px 的间隙里各让一半，点“两个点中间”仍会落到其中一个。 */
     position: relative;
 }
 
@@ -205,54 +167,30 @@
     border-radius: 50%;
 }
 
-.dark .onboarding-dot {
-    background: #4b5563;
-}
-
 .onboarding-dot.active {
     width: 24px;
     border-radius: 4px;
-    background: linear-gradient(135deg, #5b5bd6, #764ba2);
+    background: var(--color-accent);
 }
 
 .onboarding-dot.completed {
-    background: #5b5bd6;
+    background: var(--color-accent-border);
 }
 
-/* 步骤头部图标区域 —— 浅蓝紫渐变底（2026-10-24 回到 v1.25.1）
- *
- * 2026-11-06：内容从 emoji 换成线性 glyph（见 OnboardingGlyph.tsx）。
- * 于是这里不再靠 `font-size` 控制图标大小（那是给 emoji 文本用的），
- * 改成靠 SVG 自己的 width/height；颜色交给 accent 令牌 ⇒ 六套主题自动跟随。
- * 底色与描边不变 —— 那是「长相」，本轮的改动是**图标语言**，不是色板。 */
+/* 步骤头部图标区域。
+   2026-12-08：底色从写死的浅蓝紫渐变改为 `--color-accent-subtle`
+   （各主题自己给「强调色的淡底」），图标墨色读 --color-accent。
+   2026-11-06 的成果保留：内容是线性 glyph（不是 emoji），尺寸由 SVG 自己给。 */
 .onboarding-icon-wrapper {
     width: 72px;
     height: 72px;
-    border-radius: 20px;
+    border-radius: var(--radius-card, 20px);
     display: flex;
     align-items: center;
     justify-content: center;
     margin: 0 auto 20px;
-    background: linear-gradient(135deg, #eff6ff, #ede9fe);
-    animation: iconFloat 3s ease-in-out infinite;
-    color: #5b5bd6;
-}
-
-.dark .onboarding-icon-wrapper {
-    background: linear-gradient(135deg, #1e293b, #312e81);
-    color: #a5b4fc;
-}
-
-@keyframes iconFloat {
-
-    0%,
-    100% {
-        transform: translateY(0);
-    }
-
-    50% {
-        transform: translateY(-5px);
-    }
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
 }
 
 /* 引导标题 */
@@ -261,12 +199,8 @@
     font-weight: 700;
     text-align: center;
     margin-bottom: 8px;
-    color: #111827;
+    color: var(--color-text-primary);
     letter-spacing: -0.01em;
-}
-
-.dark .onboarding-title {
-    color: #f9fafb;
 }
 
 /* 引导标题**不许**画焦点环（2026-10-23 真机实测）。
@@ -284,8 +218,6 @@
  * 【为什么偏偏是第一屏】Chrome 的启发式：程序化聚焦时，若用户**还没动过鼠标**
  * ⇒ 匹配 `:focus-visible`；一旦点过一次「下一步」，之后每一步的聚焦都不匹配。
  * ⇒ 这个环**只出现在第 1 步** —— 也就是**第一印象**那一屏。
- *   （真机实测：第 1 步 `outline: rgb(29,78,216) solid 2px`、
- *     `matches(':focus-visible') === true`；第 2 步起 `outline-style: none`。）
  *
  * 【修法】显式去掉这个标题的 outline（`:focus` 与 `:focus-visible` 都去）。
  *   读屏播报一点不受影响（那是焦点本身，不是环）；键盘可达性也不受影响
@@ -297,8 +229,7 @@
  *   ⇒ **规则写得再对也会被主题那条压过去**（真机实测：文件里有 outline: none，
  *   画面上那圈蓝框**照样在**）。加上 `.onboarding-overlay` 一层类 ⇒ (0,3,0) > (0,2,1)
  *   ⇒ 与样式表的加载顺序无关地压住它。
- *   （判据见 tests/guards/onboardingTitleFocusRing.test.ts —— 它算的是**特异度**，
- *     不是「文件里有没有 outline: none」。）
+ *   （判据见 tests/guards/onboardingTitleFocusRing.test.ts —— 它算的是**特异度**。）
  */
 .onboarding-overlay .onboarding-title:focus,
 .onboarding-overlay .onboarding-title:focus-visible {
@@ -329,13 +260,9 @@ html body .onboarding-overlay:focus-visible {
 .onboarding-description {
     font-size: 0.875rem;
     text-align: center;
-    color: #6b7280;
+    color: var(--color-text-secondary);
     line-height: 1.6;
     margin-bottom: 24px;
-}
-
-.dark .onboarding-description {
-    color: #9ca3af;
 }
 
 /* 按钮区域 */
@@ -348,18 +275,19 @@ html body .onboarding-overlay:focus-visible {
     flex-shrink: 0;
 }
 
-/* 主按钮 —— 紫蓝渐变底 + 白字（2026-10-24 回到 v1.25.1 的长相）。
-   v1.25.1 原值 `linear-gradient(135deg, #667eea, #764ba2)` 配 `color: white`
-   ⇒ 白字压 #667eea 只有 3.66:1（14px 粗体，未达 AA 4.5:1）。
-   首色改用同一支紫的 #5b5bd6 ⇒ 5.37:1（理由见文件头）。 */
+/* 主按钮 —— 纯 accent 实底 + accent-fg 墨色（2026-12-08）。
+   2026-10-24 的紫蓝渐变（#5b5bd6→#764ba2）+ 白字已随彩虹描边一起退掉：
+   渐变按钮在 6 套主题里只有 legacy 勉强沾边，其余 5 套里是一块不属于
+   该主题的紫。实底读 --color-accent、墨色读 --color-accent-fg
+   ⇒ 6 套主题 × 明暗 都由主题自己保证 ≥4.5:1（见 tests/guards/themeContrast.test.ts）。 */
 .onboarding-btn-primary {
     flex: 1;
     padding: 10px 20px;
-    border-radius: 12px;
+    border-radius: var(--radius-btn, 12px);
     font-size: 0.875rem;
     font-weight: 600;
-    color: white;
-    background: linear-gradient(135deg, #5b5bd6, #764ba2);
+    color: var(--color-accent-fg);
+    background: var(--color-accent);
     border: none;
     cursor: pointer;
     transition: all var(--motion-base) var(--ease-standard);
@@ -370,40 +298,29 @@ html body .onboarding-overlay:focus-visible {
 }
 
 .onboarding-btn-primary:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(91, 91, 214, 0.4);
+    background: var(--color-accent-hover);
 }
 
 .onboarding-btn-primary:active {
-    transform: translateY(0);
+    transform: translateY(1px);
 }
 
 /* 次要按钮 */
 .onboarding-btn-secondary {
     padding: 10px 16px;
-    border-radius: 12px;
+    border-radius: var(--radius-btn, 12px);
     font-size: 0.875rem;
     font-weight: 500;
-    color: #6b7280;
+    color: var(--color-text-secondary);
     background: transparent;
-    border: 1.5px solid #e5e7eb;
+    border: 1.5px solid var(--color-border-default);
     cursor: pointer;
     transition: all var(--motion-base) var(--ease-standard);
 }
 
-.dark .onboarding-btn-secondary {
-    color: #9ca3af;
-    border-color: #374151;
-}
-
 .onboarding-btn-secondary:hover {
-    background: #f3f4f6;
-    color: #374151;
-}
-
-.dark .onboarding-btn-secondary:hover {
-    background: #1f2937;
-    color: #d1d5db;
+    background: var(--color-btn-hover);
+    color: var(--color-text-primary);
 }
 
 /* 跳过按钮 */
@@ -429,16 +346,9 @@ html body .onboarding-overlay:focus-visible {
 
 .onboarding-btn-skip:hover {
     /* 2026-10-20：原先 #6b7280 on #f3f4f6 只有 4.39:1（差 0.11 不到 AA）。
-       hover 态是用户**已经决定要点「跳过」**的时刻，文字最该看清。
-       改用主题令牌 --color-text-secondary（各主题下均远高于 4.5:1）。
-       底色回到 v1.25.1 的 #f3f4f6（2026-10-24 长相回退）。 */
-    color: var(--color-text-secondary);
-    background: #f3f4f6;
-}
-
-.dark .onboarding-btn-skip:hover {
-    color: #d1d5db;
-    background: #1f2937;
+       hover 态是用户**已经决定要点「跳过」**的时刻，文字最该看清。 */
+    color: var(--color-text-primary);
+    background: var(--color-btn-hover);
 }
 
 /* 步骤内容区域 */
@@ -454,23 +364,16 @@ html body .onboarding-overlay:focus-visible {
     margin-top: 16px;
 }
 
+/* 特性卡片。
+   2026-12-08：去掉 hover 上浮 + 投影 —— 这些卡片**不可点**，
+   hover 反馈是在骗用户「这里能按」。 */
 .onboarding-feature-card {
     padding: 14px 12px;
-    border-radius: 12px;
-    background: #f9fafb;
-    border: 1px solid #f3f4f6;
+    border-radius: var(--radius-card, 12px);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border-subtle);
     text-align: center;
     transition: all var(--motion-base) var(--ease-standard);
-}
-
-.dark .onboarding-feature-card {
-    background: #1f2937;
-    border-color: #374151;
-}
-
-.onboarding-feature-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
 /* 特性卡片图标 —— 2026-11-06：从 emoji 换成线性 glyph。
@@ -488,11 +391,7 @@ html body .onboarding-overlay:focus-visible {
 .onboarding-feature-title {
     font-size: 0.75rem;
     font-weight: 600;
-    color: #374151;
-}
-
-.dark .onboarding-feature-title {
-    color: #e5e7eb;
+    color: var(--color-text-primary);
 }
 
 .onboarding-feature-desc {
@@ -500,136 +399,120 @@ html body .onboarding-overlay:focus-visible {
     /* 2026-10-20：原先写死 #9ca3af（gray-400），浅色态在特性卡片底
        （#f9fafb）上只有 2.43:1，深色态 5.78。10px 的说明文字是本仓
        最小号的正文，低于 AA 正文线 4.5 属于实打实的可读性缺陷。
-       改用主题令牌 --color-text-muted（6 套主题 × 明暗全部 ≥ 4.5:1）。 */
+       改用主题令牌（6 套主题 × 明暗全部 ≥ 4.5:1）。 */
     color: var(--color-text-muted);
     margin-top: 2px;
 }
 
-/* 快捷键列表 */
-.onboarding-shortcut-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 16px;
-}
+/* ── 2026-12-08：删掉「快捷键」那一族样式（.onboarding-shortcut-list /
+   .onboarding-shortcut-item / .onboarding-shortcut-desc /
+   .onboarding-shortcut-keys / .onboarding-kbd）───────────────────────────
+   删的依据是「没有消费者」：在 `src/` 全量搜索这五个类名，除了
+   onboarding.css 自己以外**零命中** —— 它们是为一个已经不在的快捷键列表
+   步骤写的。死样式不会让界面出错，但它会：
+     ① 让「这个类到底谁在用」变成每次改动都要重新确认的问题；
+     ② 骗过对比度扫描（onboardingCssContrast 会去算这些规则的颜色，
+        算的是一个**用户永远看不到**的表面）；
+     ③ 在主题化改造里制造假工作量（我一开始还以为要给它们补令牌）。
+   要恢复快捷键说明时再连同组件一起加回来，别只留 CSS。 */
 
-.onboarding-shortcut-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: #f9fafb;
-    border: 1px solid #f3f4f6;
-    transition: all var(--motion-base) var(--ease-standard);
-}
+/* ── 主题选择（2026-12-08 新增）────────────────────────────────
+   这套类名在 CSS 里已经躺了很久（`.onboarding-theme-card` 等），
+   但**没有任何组件渲染它们** —— 是上一轮主题选择器被移除后留下的死样式。
+   2026-12-08 引导页重新加回主题选择步骤，这套样式第一次真正生效，
+   并从写死色改为读主题令牌。
 
-.dark .onboarding-shortcut-item {
-    background: #1f2937;
-    border-color: #374151;
-}
-
-.onboarding-shortcut-desc {
-    font-size: 0.8125rem;
-    color: #374151;
-    font-weight: 500;
-}
-
-.dark .onboarding-shortcut-desc {
-    color: #e5e7eb;
-}
-
-.onboarding-shortcut-keys {
-    display: flex;
-    gap: 4px;
-}
-
-.onboarding-kbd {
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.6875rem;
-    font-family: ui-monospace, monospace;
-    font-weight: 600;
-    color: #374151;
-    background: white;
-    border: 1px solid #d1d5db;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.dark .onboarding-kbd {
-    color: #e5e7eb;
-    background: #111827;
-    border-color: #4b5563;
-}
-
-/* 主题选择网格 */
+   ⚠️ 与 `.onboarding-feature-card` 的区别：主题卡**可点**，所以保留
+   hover / 选中态；且每张卡自带 `data-theme={主题 id}`，于是卡内的预览
+   色块读的是**那个主题自己的**令牌（跟 `ThemeStyleSelector` 的
+   `ThemePreviewCard` 同一个手法），而不是当前主题的令牌。 */
 .onboarding-theme-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
     margin-top: 16px;
 }
 
 .onboarding-theme-card {
     padding: 10px 6px;
-    border-radius: 12px;
-    background: #f9fafb;
-    border: 2px solid transparent;
+    border-radius: var(--radius-card, 12px);
+    background: var(--color-bg-secondary);
+    border: 1.5px solid var(--color-border-subtle);
     text-align: center;
     cursor: pointer;
     transition: all var(--motion-base) var(--ease-standard);
 }
 
-.dark .onboarding-theme-card {
-    background: #1f2937;
-}
-
 .onboarding-theme-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    border-color: var(--color-border-strong);
+    background: var(--color-btn-hover);
 }
 
 .onboarding-theme-card.selected {
-    border-color: #5b5bd6;
-    background: #eff6ff;
-    box-shadow: 0 0 0 3px rgba(91, 91, 214, 0.15);
+    border-color: var(--color-accent);
+    background: var(--color-accent-subtle);
+    /* 选中态靠描边 + accent 淡底，不靠放大 —— 放大在 3 列网格里会挤动邻卡。 */
+    box-shadow: 0 0 0 3px var(--color-accent-wash);
 }
 
-.dark .onboarding-theme-card.selected {
-    background: #1e1b4b;
-    border-color: #818cf8;
-    box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.15);
+/* 主题卡是**真按钮**（键盘可 Tab、可回车选中）⇒ 焦点环必须看得见。
+   环色读主题令牌，不写死品牌蓝（V-2 的口径）。
+   ⚠️ 这里**不能**用 outline:none —— 那会让键盘用户不知道焦点在哪一格，
+      而这一步恰恰是「六选一」，看不见焦点等于选不了。 */
+.onboarding-theme-card:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
 }
 
+/* 换主题的那一小段过渡期（ThemeContext 的 250ms）里禁用点击，避免连点
+   把主题来回切。
+   ⚠️ 这里**刻意不降低 opacity**：禁用发生在「颜色正在变」的那 250ms 里，
+      而这一屏的全部意义就是让用户看见颜色变了 —— 一压暗，最该看清的
+      那一下反而被一片灰盖住，看着像闪了个 bug。
+      250ms 的不可点本身无人察觉，不需要再补一个视觉提示；
+      光标保留 progress 只是给「手快连点」的人一个交代。 */
+.onboarding-theme-card:disabled {
+    cursor: progress;
+}
+
+/* 主题色块：读**该主题自己**的 --color-accent（元素带 data-theme=主题 id）。
+ *
+ * ⚠️ `display: block` 是必须的，不是排版偏好：这个色块在 DOM 里是
+ *    `<span>`（组件里用 span 是为了不打断按钮的语义）。`span` 默认
+ *    `display: inline`，而 **width / height 对 inline 元素不生效** ⇒
+ *    28×28 会被忽略，色块塌成一条 2px 宽的竖线（只剩左右两条边框）。
+ *    2026-12-08 真机渲染时就是这么塌的 —— 六个主题的预览色块全变成细线，
+ *    等于这一屏没有预览。`margin: 0 auto` 也需要 block 才居中。
+ */
 .onboarding-theme-swatch {
+    display: block;
     width: 28px;
     height: 28px;
     border-radius: 50%;
     margin: 0 auto 6px;
-    border: 2px solid rgba(255, 255, 255, 0.8);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    background: var(--color-accent);
+    border: 2px solid var(--color-bg-elevated);
+    box-shadow: var(--shadow-elevation-1, 0 1px 3px rgba(0, 0, 0, 0.15));
     transition: transform var(--motion-base) var(--ease-standard);
 }
 
 .onboarding-theme-card:hover .onboarding-theme-swatch {
-    transform: scale(1.1);
-}
-
-.onboarding-theme-card.selected .onboarding-theme-swatch {
-    transform: scale(1.15);
+    transform: scale(1.08);
 }
 
 .onboarding-theme-name {
-    font-size: 0.625rem;
+    font-size: 0.6875rem;
     font-weight: 600;
-    color: #374151;
+    color: var(--color-text-primary);
 }
 
-.dark .onboarding-theme-name {
-    color: #e5e7eb;
+.onboarding-theme-desc {
+    font-size: 0.625rem;
+    color: var(--color-text-muted);
+    margin-top: 1px;
 }
 
-/* Spotlight 高亮遮罩 */
+/* Spotlight 高亮遮罩 —— 刻意不主题化：聚光灯的暗场作用就是压暗背景。 */
 .onboarding-spotlight {
     position: fixed;
     inset: 0;
@@ -642,39 +525,16 @@ html body .onboarding-overlay:focus-visible {
     border-radius: 12px;
     box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.55);
     transition: all var(--motion-slow) var(--ease-standard);
-    animation: spotlightPulse 2s ease-in-out infinite;
 }
 
-.dark .onboarding-spotlight-ring {
-    box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.75);
-}
-
-@keyframes spotlightPulse {
-
-    0%,
-    100% {
-        box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(91, 91, 214, 0.4);
-    }
-
-    50% {
-        box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.55), 0 0 0 8px rgba(91, 91, 214, 0.2);
-    }
-}
-
-.dark .onboarding-spotlight-ring {
-    animation: spotlightPulseDark 2s ease-in-out infinite;
-}
-
-@keyframes spotlightPulseDark {
-
-    0%,
-    100% {
-        box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.75), 0 0 0 0 rgba(129, 140, 248, 0.4);
-    }
-
-    50% {
-        box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.75), 0 0 0 8px rgba(129, 140, 248, 0.2);
-    }
+/* 2026-12-08：去掉 spotlightPulse（2 秒无限呼吸的光环）—— 聚光灯的任务是
+   「指这里」，不是持续闪。保留一圈静态的 accent 描边即可。 */
+.onboarding-spotlight-ring::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid var(--color-accent);
 }
 
 /* 2026-11-06：`.onboarding-confetti` 与它的 confettiBounce 动画已删除 ——
@@ -682,9 +542,7 @@ html body .onboarding-overlay:focus-visible {
    对勾 glyph（同族的线性图标）+ 一句陈述句，没有弹跳特效。
    留着这条规则就是**死样式**：没有任何组件再渲染那个类名。 */
 
-/* 版本标签 —— 2026-10-24 回到 v1.25.1 的长相。
-   indigo-700 #4338ca 压自己的蓝紫渐变底（#eff6ff→#ede9fe）⇒ 6.66:1；
-   这处对比度在 v1.25.1 就已经修好了，原样带回。 */
+/* 版本标签 */
 .onboarding-version-badge {
     display: inline-flex;
     align-items: center;
@@ -693,14 +551,9 @@ html body .onboarding-overlay:focus-visible {
     border-radius: 20px;
     font-size: 0.6875rem;
     font-weight: 600;
-    color: #4338ca;
-    background: linear-gradient(135deg, #eff6ff, #ede9fe);
+    color: var(--color-accent-text);
+    background: var(--color-accent-subtle);
     margin-bottom: 16px;
-}
-
-.dark .onboarding-version-badge {
-    color: #a5b4fc;
-    background: linear-gradient(135deg, #1e1b4b, #312e81);
 }
 
 /* ── 2026-11-04：短视口（≤700px 高）收紧纵向节奏 ─────────────────────
@@ -709,7 +562,7 @@ html body .onboarding-overlay:focus-visible {
  * 特性卡片被裁掉一半。滚动条虽然能把剩余内容带出来，但第一印象不该是
  * 一张被拦腰截断的卡片。
  *
- * 只在高上限不够时压紧尺寸，宽屏（≥701px 高）仍是 v1.25.1 的节奏：
+ * 只在高上限不够时压紧尺寸，宽屏（≥701px 高）仍是原节奏：
  * 图标 72→56、标题 22→20、描述下边距 24→12、特性卡内边距 14→10、
  * 步骤点与按钮区各收 6~8px。合计约 100px，600px 高的窗口里第一步
  * 可以完整落在一屏内；更长的步骤仍在内部滚动（按钮始终可见）。
@@ -724,7 +577,7 @@ html body .onboarding-overlay:focus-visible {
 
   .onboarding-card-inner {
     padding: 24px 22px 16px;
-    max-height: calc(92vh - 4px);
+    max-height: 92vh;
   }
 
   .onboarding-icon-wrapper {
@@ -778,6 +631,21 @@ html body .onboarding-overlay:focus-visible {
   .onboarding-feature-desc {
     font-size: 0.625rem;
     line-height: 1.45;
+  }
+
+  .onboarding-theme-grid {
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .onboarding-theme-card {
+    padding: 6px 4px;
+  }
+
+  .onboarding-theme-swatch {
+    width: 20px;
+    height: 20px;
+    margin-bottom: 4px;
   }
 
   .onboarding-dots {
