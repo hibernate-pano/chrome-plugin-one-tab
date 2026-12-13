@@ -22,7 +22,7 @@ const read = (rel: string): string => readFileSync(resolve(ROOT, rel), 'utf8');
 const STORE = read('CHROMEWEBSTORE.md');
 const README = read('README.md');
 const PRIVACY = read('src/legal/privacy.html');
-const V2_PLAN = read('docs/v2-plan.md');
+const V2_PLAN = read('docs/archive/v2-plan.md');
 const DEV_PLAN = read('docs/dev-plan-2026-09-27.md');
 const Y_SHADOW = read('docs/y-shadow-v2.md');
 const ONBOARDING = read('src/components/onboarding/OnboardingSteps.tsx');
@@ -429,7 +429,7 @@ describe('README.md：主题数量必须与选择器实际选项一致', () => {
   });
 });
 
-describe('docs/v2-plan.md：作废声明 + 不引用不存在的文件', () => {
+describe('docs/archive/v2-plan.md：作废声明 + 不引用不存在的文件', () => {
   it('文件顶部有指向 v1.22.0 的作废声明', () => {
     const head = V2_PLAN.split('\n').slice(0, 8).join('\n');
     assert.match(head, /作废声明/, '顶部必须有显式作废声明');
@@ -455,7 +455,7 @@ describe('docs/v2-plan.md：作废声明 + 不引用不存在的文件', () => {
       violations
         .map(
           v =>
-            `docs/v2-plan.md:${v.line} 断言性地提到 ${v.ghost} 却没说它不存在——读者会以为该文件可用：${v.text}`
+            `docs/archive/v2-plan.md:${v.line} 断言性地提到 ${v.ghost} 却没说它不存在——读者会以为该文件可用：${v.text}`
         )
         .join('\n')
     );
@@ -501,7 +501,7 @@ describe('docs/v2-plan.md：作废声明 + 不引用不存在的文件', () => {
   });
 
   it('提到旧测试数的地方必须同时给出当前基线（钉语义，不钉数字）', () => {
-    assertBaselineSemantics(V2_PLAN, 'docs/v2-plan.md');
+    assertBaselineSemantics(V2_PLAN, 'docs/archive/v2-plan.md');
   });
 
   it('文档自称的当前基线不得大于仓库实测规模（不许谎报，也不因加用例而变红）', () => {
@@ -514,7 +514,7 @@ describe('docs/v2-plan.md：作废声明 + 不引用不存在的文件', () => {
       for (const n of current) {
         assert.ok(
           n <= ACTUAL_MAX_BLOCKS,
-          `docs/v2-plan.md:${i + 1} 自称当前基线 ${n}，但仓库实测最多只有 ${ACTUAL_MAX_BLOCKS} 个用例：` +
+          `docs/archive/v2-plan.md:${i + 1} 自称当前基线 ${n}，但仓库实测最多只有 ${ACTUAL_MAX_BLOCKS} 个用例：` +
             `文档吹大了规模。\n  ${line.trim()}`
         );
       }
@@ -572,7 +572,7 @@ describe('docs/v2-plan.md：作废声明 + 不引用不存在的文件', () => {
       assert.match(
         line,
         /~~|作废|事实改正|原写|实际/,
-        `docs/v2-plan.md:${i + 1} 仍把 M1 说成 v1.22.0，但 1.22.0 实际发的是废除墓碑体系`
+        `docs/archive/v2-plan.md:${i + 1} 仍把 M1 说成 v1.22.0，但 1.22.0 实际发的是废除墓碑体系`
       );
     }
   });
