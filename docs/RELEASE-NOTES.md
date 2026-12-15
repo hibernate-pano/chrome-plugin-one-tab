@@ -8,6 +8,90 @@
 > 长期台账**（含根因、踩坑、修复顺序），不必翻译成英文、不必对齐商店审核口径。
 > 两边都会写「本版改了什么」，但只有本文件会记住「为什么」和「后来怎么验证的」。
 
+## v1.34.0（2026-12-15，已提交审核）
+
+**一句话**：引导页全面主题化（含首次引导直接选主题，选完立刻生效）+ 去掉模板味文案；智能体文本审计把状态措辞 / 死链 / 作废文档归档变成三条机器门禁。
+
+### 为什么做
+
+- **引导页此前不跟主题走**：`src/styles/onboarding.css` 是一套写死的紫蓝渐变 + 彩虹描边 + 19 条 `.dark` 覆盖，用户切到 6 套主题中的任何一套，引导页一像素不变 ⇒ 新用户装完觉得「引导页不是这个产品 / 一股 AI 味」。2026-12-08 产品定案推翻 2026-10-24「引导页配色退回 v1.25.1」，要求引导页主题 = 插件主题，并去掉模板腔文案与平均用力的六步节奏。
+- **文档规则此前只靠文字提醒**：`RELEASE-RECORD-STANDARD.md` §2 的四措辞、90+ 份 md 的相对链接、两份文首写着「整体作废」的计划（`v2-plan.md` / `rebuild-plan.md`）混在有效文档目录里 —— 这些都曾靠人记得，没人查就会静默腐烂。2026-12-12 的智能体文本审计（PR #23）把能机器化的三条规则变成测试，把作废计划移进 `docs/archive/`。
+
+### 改了什么
+
+- **引导页主题化**（PR #22，`e1d038c`）：
+  - `src/components/onboarding/OnboardingSteps.tsx`：新增 `ThemeStep`「先挑个顺眼的主题」作为第 2 步（欢迎之后）：6 张主题卡各带 `data-theme`，色块读**该主题自己的** `--color-accent`；与设置页共用同一个 `useTheme().setThemeStyle` 与同一份 `settings.themeStyle`（不存在两份状态；引导所选的插件主题，设置页读得到，反之亦然）；欢迎页删掉三张功能预览卡；描述去掉强制 `<br />` 硬断行，按容器宽度自然折行；CTA 文案改写（「先存一个试试」「三种都能搜」等）。
+  - `src/components/onboarding/OnboardingGuide.tsx`：步骤表 6 → 7 步，新增主题步骤标题；标题与可见文案同步（读屏可访问名一致）。
+  - `src/components/onboarding/OnboardingGlyph.tsx`：新增 `theme` 自绘线性图标。
+  - `src/styles/onboarding.css`：全部改读主题令牌；删除彩虹渐变描边、`borderGlow`、`iconFloat`、特性卡 hover 上浮、`spotlightPulse` 无限呼吸与「快捷键」一族 5 条零消费死样式；删除 19 条 `.dark` 覆盖（主题令牌自动跟明暗走）；主按钮 = `accent` 底 + `accent-fg` 字，12 态（6 套主题 × 明暗）对比度 ≥ 4.5:1（最差 chrome 浅色 4.51:1）；只有遮罩与聚光灯的黑色暗场刻意不主题化。`c5dfa01` 补：主题色块 `<span>` 加 `display: block`（否则 28×28 塌成 2px 竖线）；主题卡改普通按钮 + `aria-pressed` + `role="group"`（去掉假装的 `role="radio"/radiogroup`，避免方向键被引导步骤机消费）；过渡期不压暗；补 `:focus-visible` 焦点环读 `--color-focus-ring`。
+- **智能体文本审计**（PR #23，`deeeadc` + `8d573c5`，仅文档与测试，不改运行时）：
+  - 新增 `docs/agent-text-inventory.md`：93 份 git 跟踪 `.md` 逐份实测字节与分类盘点；`AGENTS.md`：历史记录冻结、作废计划在 archive、三条门禁文件名、状态措辞以 §2 为准。
+  - 新增 `tests/releaseStatusWording.test.ts`（商店状态四措辞守卫，含旧措辞冻结计数与最新一版必须四措辞）、`tests/docsDeadLinks.test.ts`（全仓相对链接零死链，含下限防 0 条全绿）、`tests/deprecatedDocsArchived.test.ts`（作废计划位置 / 内容 / 不被现行文档引用）。
+  - `git mv docs/v2-plan.md docs/archive/v2-plan.md`、`git mv docs/rebuild-plan.md docs/archive/rebuild-plan.md`（仅移动，内容零改动）；更新 `README.md` 的链接与 `tests/docsAlignment.test.ts` 的读取路径/标签。
+- **发版记录补全**（PR #19 / #20 / #21，仅文档）：回填 v1.33.1 公开页证据与上线时刻；`RELEASE-RECORD-STANDARD.md` §2 明确「已发布（日期）」的日期 = 公开页实证日，并记下 `已发布` 行守卫只校 `Updated` 形态、`Version` 须人工核对的边界；`docs/RELEASE-NOTES.md`「如何追加一版」同步该口径。
+
+### 不动什么
+
+- 不改数据模型（IndexedDB / KV schema）、同步协议、云端存储格式与合并 / 删除 / 恢复语义；不改任何用户会话数据。
+- 不改 `manifest.json` 的权限、主机权限、快捷键与 `minimum_chrome_version`；不新增权限。
+- 不改保存 / 关闭 / 搜索 / 恢复 / 同步 / 清理逻辑；引导页主题选择只写既有的 `settings.themeStyle`。
+- PR #23 只动文档与测试；不改变任何运行时行为。
+
+### 怎么验的
+
+- `pnpm validate` **EXIT 0**（validate-extension → type-check → type-check:tests → lint → lint:tests → build → check:bundle）；回包 `Validated extension metadata for version 1.34.0`；首屏 **197.3KB / 预算 200KB**。
+- `pnpm test` 全量（2026-12-15）：**5432 tests / 5432 pass / 0 fail / 1311 suites / 0 skipped**（用时 300s）。
+- 定向：releaseNotes / docsAlignment / releaseStatusWording / docsDeadLinks / deprecatedDocsArchived / storeAssetsMatchCurrentVersion / storeChangelogStructure / storeScreenshotNotesMatchAssets / storeListingLiveMatchesRepo / outwardCopyTruthfulness **154 tests / 154 pass / 0 fail / 52 suites**（含在线半：公开页 1.33.1 与台账一致）。
+- 商店截图重拍：`pnpm build && node scripts/make-store-screenshots.mjs` → 五张原图页脚均为 `TapStack v1.34.0`，五张成品均 1280×800（白点 1/1、1/1、2/2、1/1、1/1）；人眼复核 screenshot-1 / screenshot-5 页脚为 `TapStack v1.34.0`。
+- 打包：`pnpm package` → `chrome-extension.zip` **362,820 字节** / sha256 `f26530a6245e548b5af0fd60abf7a9c952524900d67af72d5b433440fdac9c37` / 包内 manifest `1.34.0` / 39 个文件（无 `.map` / `.ts` / `.md` / `.DS_Store` / `.htaccess`）。
+- PR #22 自带的 12 态对比度用例（`tests/guards/audit20261023UiVisual.test.ts` A4）覆盖 6 套主题 × 明暗主按钮 ≥ 4.5:1（最差 chrome 浅色 4.51:1）。
+
+### 诚实边界
+
+- **引导页 12 态真机渲染**：PR #22 提交时已由作者真机逐态验过并截图；本次发版只复跑自动化与重拍商店截图，**未重新逐态目验**引导页。
+- **商店后台 listing 文案与截图**：CWS 没有更新 listing 文案/截图的 API 通道，且提审期间 listing 编辑锁；仓库的 `CHROMEWEBSTORE.md` 文案源已更新，后台文案与截图仍需在审核放行后人工粘贴 / 上传。
+- **CWS 审核结论与上架时刻**：截至记录时 `1.34.0` 已在审核队列（已提交审核），公开页仍为 `1.33.1`；审核放行不由我们触发，过审后需按 §5.3 用公开页实证把状态改为 `已发布（日期）`。
+- 其余未验项见下方「已知的边界」（三家 WebDAV 列目录实测仍差第三个服务商）。
+
+**已知的边界**（从 1.33.1 继承，内容与 1.32.x 继承的那份逐字相同）
+
+**① 列目录改成 fail-closed 是有代价的**：2026-10-22～10-23 那轮把「读不懂的
+207 响应」从「当成空目录」改成 **fail-closed**（`listed:false`）—— 因为
+「当成空目录」会让随后的覆盖上传把云端真正的会话删掉。代价是：若某家服务商
+回包形态特殊，用户会看到同步**中止**并报错，而不是「云端为空」。
+**宁可见到中止，也不要静默删数据。** 但这条取舍必须真机验完才算数：
+
+- [ ] **三家 WebDAV 各跑一次列目录实测**（坚果云 / dufs / 第三个服务商）。
+      每家都要记录：Depth:1 PROPFIND 的**状态码**、正文里**有没有
+      `<multistatus>`**、**有没有 `<response>` 块**、**每个块有没有
+      `<href>`**、`<href>` 是**绝对 URL / 绝对路径 / 相对路径**哪一种、
+      目录**真的有分片时**列出来的条目数是否与磁盘上的文件数一致。
+      —— 这一条是**真机**的，脚本与单测都替不了（`scripts/webdav-capability-matrix.mjs`
+      与 `scripts/e2e-webdav-local.mjs` 目前**只**测 Depth:0，不覆盖 Depth:1）。
+      —— 2026-11-17 进展：坚果云真机 14/14、dufs 19/19 已过；**只差第三个服务商**。
+
+**② 本版边界**：引导页主题选择写入的是设置页同一份 `settings.themeStyle`（不是新字段）；PR #23 不改变任何运行时行为。
+
+### 商店状态
+
+`已提交审核`
+
+**B 级证据（接口回包原文，2026-12-15）**：
+upload → HTTP 200 `{"uploadState": "SUCCESS"}`（zip 内 manifest `1.34.0`）→ 草稿回读 `crxVersion: 1.34.0` / `uploadState: NOT_FOUND`（该字段不表示草稿里有没有包）→ publish → HTTP 200 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish → HTTP 400 `Publish condition not met: You may not edit or publish an item that is in review.`（自证已进审核队列）。服务端 v2 `:fetchStatus`（2026-12-15）：`published` = `state=PUBLISHED` / `分发=100% 1.33.1`；`submitted` = `state=PENDING_REVIEW` / `分发=100% 1.34.0`；草稿 `crxVersion=1.34.0`。
+
+**A 级证据（商店公开页读数，2026-12-15）**：`Version 1.33.1` / `Updated December 1, 2026` ⇒ 线上仍为 1.33.1，1.34.0 尚未上架（提交 ≠ 上架）。
+
+### 发布记录
+
+- **提审**：2026-12-15，包 `chrome-extension.zip`（362,820 B / sha256 `f26530a6245e548b5af0fd60abf7a9c952524900d67af72d5b433440fdac9c37` / zip 内 manifest 1.34.0 / 39 个文件），由本版发版提交构建产出；tag `v1.34.0` 指向该合并提交并点名推送。
+- **上传 → 提交**：HTTP 200 `uploadState: SUCCESS`；publish 回包 `{"status":["OK"],"statusDetail":["OK."]}`；再发一次 publish 得 400「in review」自证在审核队列。
+- **线上复核**：服务端 v2 `fetchStatus` 2026-12-15 `published PUBLISHED 100% 1.33.1` / `submitted PENDING_REVIEW 100% 1.34.0`；公开页 `Version 1.33.1` / `Updated December 1, 2026`。
+- **上线时刻 / 审核用时**：待过审后回填；CWS API 不返回提审时刻，故审核用时无可靠记录。
+
+### 版本号同步确认
+
+六处全部 `1.34.0`：`package.json` / `manifest.json` / `README.md`「当前版本」/ `.env.example` 的 `VITE_APP_VERSION` / `CHROMEWEBSTORE.md` 版本历史表首行 / 本节标题。校验：`pnpm validate` → `Validated extension metadata for version 1.34.0`（EXIT 0）；`tests/releaseNotes.test.ts`（最新一节版本号 == `package.json` 版本号）。tag `v1.34.0` 在合并提交上打并点名推送。
+
 ## v1.33.1（2026-12-01，已发布（2026-12-02））
 
 **一句话**：修 1.33.0 的线上缺陷 —— 点「保存所有标签并关闭」后，窗口里还留着好几个新标签页，且每保存一次多留一个 `chrome://newtab`。

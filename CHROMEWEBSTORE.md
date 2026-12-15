@@ -1,11 +1,16 @@
 # Chrome Web Store Listing — TapStack
 
-> Last Updated: 2026-12-01
+> Last Updated: 2026-12-15
 >
 > **此刻商店公开页上 线上已发布 = `1.33.1`**（2026-12-02 实测 `Version 1.33.1` /
-> `Updated December 1, 2026`；商店 v2 `fetchStatus` 同一次复核：`published`
+> `Updated December 1, 2026`；商店 v2 `fetchStatus` 2026-12-15 复核：`published`
 > `crxVersion 1.33.1` / `deployPercentage 100`，`submitted` 段消失）—— 没有待审版本，
-> 浏览器会自动把用户更新到这一版。**CWS 审核时长不保证**：1.33.0 那次 2026-11-30
+> 浏览器会自动把用户更新到这一版。**2026-12-15 `1.34.0` 已提交审核**（upload 回包
+> `uploadState: SUCCESS` → 草稿 `crxVersion: 1.34.0` → publish 回包
+> `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not
+> edit or publish an item that is in review」；服务端 v2 `fetchStatus`：`submitted` =
+> `PENDING_REVIEW` / `1.34.0`，`published` 仍为 `PUBLISHED` / `100%` / `1.33.1`）——
+> 公开页仍是 1.33.1，过审后才变。**CWS 审核时长不保证**：1.33.0 那次 2026-11-30
 > 17:14–17:15 提审、20:54:53 生效（约 3 小时 40 分），1.33.1 这次**用时无可靠记录**
 > （商店 API 不返回提审时刻）；两次都不能当排期依据 —— 提交对话框原话是
 > 「此过程可能需要几个星期才能完成」。
@@ -372,7 +377,7 @@ TapStack 把你当前浏览器窗口里的所有标签页保存为一个会话�
 · 导入导出：支持 OneTab 文本格式导入导出，以及 JSON 备份；导出的网址与标题**原样保留**（网址里带竖线、标题里带竖线或换行都不会被截断）。导入的会话**怎么命名分两种**：导回**本扩展导出的 JSON 备份**时，会话名**原样保留**（备份里叫什么就叫什么）；导入 **OneTab 文本**时，因为那个格式**本身不带会话名**（所以名字一定会丢），会话会按内容命名 —— 取这批标签里出现最多的域名（如 `github.com`；本机地址与内网 IP 也一样，如 `localhost:3000`、`192.168.1.5`），取不到域名时才回落到「导入的会话 1、2、3…」。**锁定状态分两种**：导入 **OneTab 文本**时，那个格式里**没有**这个信息 ⇒ 导入的会话**一律不带锁定状态**（想让它不被误删，导入后记得重新锁定）；而导回**本扩展导出的 JSON 备份**时，**锁定状态原样保留**
 · 登录同步：登录后会把云端的会话拉回本机，换设备、换浏览器也能找回你的工作现场；本机每次保存、重命名、删除也都会自动上传到云端。**定时自动拉取默认关闭**（可在设置里打开）—— 关掉它只是不再周期性去云端取新内容，你本机的改动仍然照常上传
 · **没有数量上限**：会话想存多少存多少 —— 没有「免费版只能存 N 个」这种限制，锁定的会话、同步过去的会话也都一样算数
-· 外观：6 套主题风格（legacy / creamy / prism / apple / chrome / claude）加暗色模式，单栏 / 双栏布局随心切换 —— 会话清单长什么样由你定
+· 外观：6 套主题风格（legacy / creamy / prism / apple / chrome / claude）加暗色模式，单栏 / 双栏布局随心切换 —— 会话清单长什么样由你定；第一次打开时的引导页也会跟着主题走，并且能当场挑一套主题，选完立刻生效
 · 自带存储：也可以不同步到我们的服务器——选择「自带存储」，数据只同步到你自己的云盘（坚果云、自建 Nextcloud 等 WebDAV 服务），会话内容**默认**在离开浏览器前就用你的口令加密；你也可以在设置里选「不加密」，此时云盘服务商能看到会话名称与网址（目录清单文件**始终是明文**，里面是每个会话的 id、最后修改时间、是否已删除、操作印记（其中含设备编号），以及本库的加密 salt —— salt 本身不是秘密，它的作用是防跨库预计算，但明文放在这里；会话**名称与网址**不在清单里，在各个会话文件里）
 
 隐私说明：会话数据默认只保存在你的浏览器本地；开启同步后，数据只会传输到你自己选择的云端——登录 TapStack 云端账户，或选择「自带存储」同步到你自己的云盘（**不经过我们的服务器**）。扩展**不上传**任何分析数据（功能使用事件只记在**你自己的设备上**，导出诊断信息时可一并查看），也不读取你的浏览器自动浏览历史——**同步时上传的网址与标题，正是你主动保存的标签页本身**（会话数据），见下方数据使用表。
@@ -399,7 +404,7 @@ Key features:
 · Import/export: OneTab text format, plus JSON backup; exported URLs and titles are kept **exactly as they are** (a URL containing a vertical bar, or a title containing one or a line break, is never truncated). Imported sessions are **named in one of two ways**: when you import a **JSON backup this extension exported**, the session names are **kept exactly as they were** (whatever the backup calls them); when you import **OneTab text**, the name is taken from the content — because that format carries no session name of its own (so the name is lost either way), the session is named after the most frequent domain among its tabs (e.g. `github.com`; local addresses and intranet IPs likewise, e.g. `localhost:3000`, `192.168.1.5`), falling back to "Imported session 1, 2, 3…" only when there is no domain to use. **Locking works differently per format**: OneTab text carries no lock field, so **OneTab imports are never locked** (lock them again after importing if you want them protected against accidental deletion); but when you import a **JSON backup this extension exported**, the **lock state is kept exactly as it was**
 · Cloud sync: sign in and the sessions in your cloud are pulled back to this device, so you can pick up your work on any device or browser; every save, rename or delete you make locally is uploaded automatically too. **The scheduled auto-pull is off by default** (you can turn it on in settings) — turning it off only means TapStack stops periodically checking the cloud for new content; your local changes are still uploaded as usual
 · **No caps on how many**: keep as many sessions as you like — there is no "the free version only stores N" limit, and locked or cloud-synced sessions count the same
-· Look and feel: 6 theme styles (legacy / creamy / prism / apple / chrome / claude) plus a dark mode, with single- or two-column layouts — the session list looks the way you want it to
+· Look and feel: 6 theme styles (legacy / creamy / prism / apple / chrome / claude) plus a dark mode, with single- or two-column layouts — the session list looks the way you want it to; the first-run guide follows the active theme too, and lets you pick a theme right there with an immediate effect
 · Own-cloud sync (optional): skip our servers entirely — choose "self-hosted storage" and your sessions sync to your own WebDAV storage (JianGuoCloud, a self-hosted Nextcloud, and similar), encrypted with your passphrase by default before anything leaves your browser (you can turn encryption off in settings — then your storage provider can see session names and URLs; the directory manifest is **always plaintext**: it holds each session's id, last-modified time, deleted flag and operation stamp (which includes a device id), plus this library's encryption salt — the salt is not a secret (it exists to prevent cross-library precomputation), but it is stored in plaintext; session **names and URLs are not in the manifest**, they live in the individual session files)
 
 Privacy: session data stays in your browser by default; once sync is on it goes only to a cloud you choose yourself — your TapStack account, or your own storage via "self-hosted storage" (**it never passes through our servers**). The extension **uploads no analytics** (feature-usage events are recorded **on your own device only**, and you can see them in the exported diagnostics report), and it does not read your browser's automatic browsing history — **the URLs and titles uploaded during sync are the tabs you deliberately saved** (the session data itself); see the data-use table below.
@@ -423,11 +428,11 @@ Productivity
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | icons/icon128.png |
-| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | store-assets/screenshot-1-main.png（2026-11-28 按 1.33.0 重拍：主界面） |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-2-save-close.png（2026-11-28 按 1.33.0 重拍：保存并关闭后的回执） |
-| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-3-search.png（2026-11-28 按 1.33.0 重拍：搜索命中） |
-| Screenshot 4 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-4-restore-lock.png（2026-11-28 按 1.33.0 重拍：锁定会话的整组恢复） |
-| Screenshot 5 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-5-theme.png（2026-11-28 按 1.33.0 重拍：Claude 深色主题） |
+| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | store-assets/screenshot-1-main.png（2026-12-15 按 1.34.0 重拍：主界面） |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-2-save-close.png（2026-12-15 按 1.34.0 重拍：保存并关闭后的回执） |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-3-search.png（2026-12-15 按 1.34.0 重拍：搜索命中） |
+| Screenshot 4 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-4-restore-lock.png（2026-12-15 按 1.34.0 重拍：锁定会话的整组恢复） |
+| Screenshot 5 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-5-theme.png（2026-12-15 按 1.34.0 重拍：Claude 深色主题） |
 | Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | store-assets/promo-tile-440x280.png（2026-10-20 新建；源文件 store-assets/promo-tile-440x280.svg，PNG 无 alpha 通道，符合 CWS 要求） |
 
 <!-- 宣传图与图标**必须讲同一个故事** —— 商店里两张图并排出现。
@@ -443,7 +448,7 @@ Productivity
 
 ### Screenshot Notes
 
-这五张图分别展示什么（都由 1.33.1 的真实构建实拍，每张页脚显示 TapStack v1.33.1）：
+这五张图分别展示什么（都由 1.34.0 的真实构建实拍，每张页脚显示 TapStack v1.34.0）：
 
 - **screenshot-1-main.png** —— 主界面：单栏布局，已保存 4 个会话（共 11 个标签页），
   会话卡按保存时间排列；卡头有标签数徽章与恢复入口，标签行右侧显示域名、左侧是
@@ -709,6 +714,7 @@ https://github.com/hibernate-pano/chrome-plugin-one-tab
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.34.0 | 2026-12-15 | **引导页现在和插件本体长一个样，而且第一次用就能挑主题**：以前引导页固定是一套紫蓝渐变，你换成奶油、Claude 或其他主题它都不动；现在引导页跟着主题走，选完主题后面每一步立刻换过来，之后在设置里也能随时改。同时删掉了那些绕口的重复说明和模板腔的固定断行，整段引导读起来更像人话。 | **已提交审核**（2026-12-15 upload 回包 `uploadState: SUCCESS`（包内 manifest `1.34.0`）→ 草稿 `crxVersion: 1.34.0` → publish 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not edit or publish an item that is in review」自证在审核队列；服务端 v2 `fetchStatus` 2026-12-15：`submitted` = `PENDING_REVIEW` / `1.34.0`，`published` 仍为 `PUBLISHED` / `100%` / `1.33.1`；公开页仍为 `Version 1.33.1` / `Updated December 1, 2026`） |
 | 1.33.1 | 2026-12-01 | **点「保存所有标签并关闭」之后，窗口会真的腾空。** 1.33.0 里这一步只关掉能保存的网页，浏览器自己的页面（新标签页、设置页、扩展页）一直留着 —— 每保存一次还多留一个新的空白页，越用越乱。现在按「保存并关闭」把窗口清干净，只留一个管理页；固定标签页和你上次没关的管理页都不动。**另外**：存不进会话的页面（比如 `data:` 页面）现在会**留在原处**并告诉你有几个，而不是被关掉后无声消失 —— 关掉就再也找不回来了，所以宁可不关。 | **已发布（2026-12-02）**。2026-12-02 公开页实证 `Version 1.33.1` / `Updated December 1, 2026`；上线时刻 2026-12-01 18:49:26（公开页内嵌时间戳 `1796122166`）；同日 v2 复核 `PUBLISHED / 100% / 1.33.1`，无在审版本。 |
 | 1.33.0 | 2026-11-28 | **忘记密码不用再找邮件链接了**：在扩展里点「忘记密码」，会收到一封带 **6 位验证码**的邮件，验证码直接填回扩展就能设新密码 —— 全程不用点邮件里的链接，也不用管扩展 ID 是多少。另外多了一档「**最近使用**」排序，把你最近打开过的会话排到最前面；批量恢复一批标签之后，成功提示会多一句「想反复用？恢复前先锁定它」，免得恢复完就没了。 | **已发布（2026-12-01）**（2026-11-30 17:14–17:15 提审 → 20:54:53 过审并自动全量发布，100%；**2026-12-01 公开页实证 `Version 1.33.0` / `Updated November 30, 2026`**） |
 | 1.32.1 | 2026-11-23 | **登录又可以用了。** 1.32.0 那次更新漏掉了连接云端的配置，所以只要用到账号（登录、开启跨设备同步），就会直接报「登录失败：配置缺失」——跟你的账号、密码、网络都无关，是那一版打包时出的问题。本版把配置补回去，**其他什么都没变**：会话、合并、删除、同步节奏都和 1.32.0 一样，本地存过的会话也不受影响，不用重新导入。 | **已发布（2026-11-23）**（2026-11-23 上传回包 `uploadState: SUCCESS`（包内 manifest `version=1.32.1`）→ publish 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 草稿回读 `crxVersion: 1.32.1` → **2026-11-23 公开页实证 `Version 1.32.1` / `Updated November 22, 2026`** ⇒ 审核已放行，线上已发布 = 1.32.1） |
