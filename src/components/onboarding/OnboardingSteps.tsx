@@ -9,6 +9,7 @@ import { EMPTY_STATE_ACTION_HINT } from '@/components/tabs/emptyStateActions';
 // 锁定卡片与删除卡片说的是同一件事 ⇒ 一个出处、两处引用（措辞抄 README/商店页）。
 import { LOCK_DELETE_BOUNDARY } from '@/components/onboarding/onboardingCopy';
 import { OnboardingGlyph, type GlyphName } from './OnboardingGlyph';
+import { OneTabMigration } from '@/components/migrate/OneTabMigration';
 import { useTheme } from '@/contexts/ThemeContext';
 import { THEME_STYLES, type ThemeStyle } from '@/types/tab';
 
@@ -52,6 +53,9 @@ export const WelcomeStep: React.FC<{ version: string }> = ({ version }) => (
       <br />
       把它整窗存成一个会话，下次一起打开
     </p>
+    {/* 从 OneTab 来的用户最可能在这第一屏找「怎么把原来的会话搬过来」。
+        入口直接放在欢迎页（而不是藏在菜单深处），导入成功后就地给数量反馈。 */}
+    <OneTabMigration variant="onboarding" />
     {/* ── 2026-12-08：这里原来还有三张卡（保存 / 搜索 / 恢复）────────────
      * 删掉的理由是**节奏**，不是省事：
      *   ① 这三张卡说的三件事，后面第 3、4、5 步各自用整整一屏重讲一遍

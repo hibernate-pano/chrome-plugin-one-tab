@@ -244,11 +244,17 @@ describe('变异自证：退役设置、合并语义、撤销时长、manifest �
         targets: [
           {
             path: 'manifest.json',
-            mutate: source =>
-              source.replace(
-                '保存即关闭：把当前窗口的标签页存成一个会话并关掉它们，随时找回并恢复。',
-                'Save browser work sessions and restore them later',
-              ),
+            // 不钉死当前那句中文原文：短描述会随商店文案改版，钉字面量的话
+            // 一改文案变异就「没生效」，守卫失去自证能力。这里直接改
+            // description 字段，只在恰好已经是目标句时不产生变化。
+            mutate: source => {
+              const manifest = JSON.parse(source) as { description?: string };
+              if (manifest.description === 'Save browser work sessions and restore them later') {
+                return source;
+              }
+              manifest.description = 'Save browser work sessions and restore them later';
+              return `${JSON.stringify(manifest, null, 2)}\n`;
+            },
           },
         ],
         expectRed: true,
@@ -275,11 +281,16 @@ describe('变异自证：退役设置、合并语义、撤销时长、manifest �
           },
           {
             path: 'manifest.json',
-            mutate: source =>
-              source.replace(
-                '保存即关闭：把当前窗口的标签页存成一个会话并关掉它们，随时找回并恢复。',
-                '保存即关闭：把当前窗口的标签页存成一个会话，同时关掉这些标签页，随时找回并恢复。',
-              ),
+            // 与上一条同理：等价改写只要求「仍是中文 + 说清关掉标签 + 用『会话』
+            // + 不超过 132 字」，不依赖当前线上的具体措辞。
+            mutate: source => {
+              const manifest = JSON.parse(source) as { description?: string };
+              const equivalent =
+                '保存即关闭：把当前窗口的标签页存成一个会话，同时关掉这些标签页，随时找回并恢复。';
+              if (manifest.description === equivalent) return source;
+              manifest.description = equivalent;
+              return `${JSON.stringify(manifest, null, 2)}\n`;
+            },
           },
         ],
         expectRed: false,

@@ -34,6 +34,7 @@ import {
   resolveEmptyStateActions,
 } from './emptyStateActions';
 import { runEmptyStateExit } from '@/core/emptyStateExits';
+import { OneTabMigration } from '@/components/migrate/OneTabMigration';
 
 interface TabListProps {
   searchQuery: string;
@@ -559,6 +560,10 @@ export const TabList: React.FC<TabListProps> = ({ searchQuery, onOpenAuth, filte
                   {emptySaveFeedback.text}
                 </p>
               )}
+
+              {/* OneTab 老用户最可能停在空态找「我的东西在哪」：给一个
+                  一键导入入口，而不是只让他在菜单里逐层找「导入数据」。 */}
+              <OneTabMigration variant="empty" />
 
               {/* ── 2026-10-22 审计 L-11：别的用户是怎么走到这个空态的 ──────
                   新用户：保存一个工作会话 ⇒ 上面的主 CTA 就是对的。
