@@ -1,19 +1,17 @@
 # Chrome Web Store Listing — TapStack
 
-> Last Updated: 2026-12-15
+> Last Updated: 2026-12-31
 >
-> **此刻商店公开页上 线上已发布 = `1.33.1`**（2026-12-02 实测 `Version 1.33.1` /
-> `Updated December 1, 2026`；商店 v2 `fetchStatus` 2026-12-15 复核：`published`
-> `crxVersion 1.33.1` / `deployPercentage 100`，`submitted` 段消失）—— 没有待审版本，
-> 浏览器会自动把用户更新到这一版。**2026-12-15 `1.34.0` 已提交审核**（upload 回包
-> `uploadState: SUCCESS` → 草稿 `crxVersion: 1.34.0` → publish 回包
-> `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not
-> edit or publish an item that is in review」；服务端 v2 `fetchStatus`：`submitted` =
-> `PENDING_REVIEW` / `1.34.0`，`published` 仍为 `PUBLISHED` / `100%` / `1.33.1`）——
-> 公开页仍是 1.33.1，过审后才变。**CWS 审核时长不保证**：1.33.0 那次 2026-11-30
-> 17:14–17:15 提审、20:54:53 生效（约 3 小时 40 分），1.33.1 这次**用时无可靠记录**
-> （商店 API 不返回提审时刻）；两次都不能当排期依据 —— 提交对话框原话是
-> 「此过程可能需要几个星期才能完成」。
+> **此刻商店公开页上 线上已发布 = `1.34.0`**（2026-12-31 复核公开页：`Version 1.34.0` /
+> `Updated December 15, 2026`；1.34.0 于 2026-12-15 提审并上线，审核放行后公开页
+> 已变成 1.34.0）—— 没有待审版本，浏览器会自动把用户更新到这一版。
+> **`1.35.0` 本地已准备（待提审，未上传）**：新增「从 OneTab 迁移」入口（引导页 /
+> 空态 / 设置页）+ 商店文案改版（主打兼容 OneTab 导入）；上传与提审前须先获确认。
+> 公开页版本号是唯一有效的上架证据 —— 发布状态**只能靠抓公开页**确认，不要只信本表。
+>
+> **CWS 审核时长不保证**：1.33.0 那次 2026-11-30 17:14–17:15 提审、20:54:53 生效
+> （约 3 小时 40 分），1.33.1 这次**用时无可靠记录**（商店 API 不返回提审时刻）；
+> 都不能当排期依据 —— 提交对话框原话是「此过程可能需要几个星期才能完成」。
 >
 > **2026-11-23：`1.32.1` 修复了 1.32.0 的登录故障** —— 1.32.0 那次更新**漏掉了连接云端的配置**，
 > 于是任何要用账号的动作（登录、开启跨设备同步）都会直接报「登录失败：配置缺失」，
@@ -342,12 +340,12 @@
 
 **Extension Name** [REQUIRED]
 
-TapStack
+TapStack — 标签页会话管理
 
 **Short Description** [REQUIRED]
 <!-- ≤132 字符。写具体功能，不写口号。中英双语拼接。 -->
 
-保存即关闭：把当前窗口的标签页存成命名会话，随时找回。Save & close: turn your window into named sessions.
+保存即关闭：整窗标签存成会话，随时找回；兼容 OneTab 一键导入，支持搜索、同步、口令加密。Save & close tabs into sessions; import OneTab, search, sync, encrypt.
 
 **Detailed Description** [REQUIRED]
 <!-- 用户视角，禁提实现细节（API/框架/代码模式）。中英双语用 --- 分隔。
@@ -361,15 +359,16 @@ TapStack
      体检路径（不带 --print-text）还会再查一遍残留：有记号残留 ⇒ exit 3 并指出
      行:列位置，要人改源文件，**不自动抹平**。 -->
 
-TapStack 把你当前浏览器窗口里的所有标签页保存为一个会话，**并把窗口腾空**（保存即关闭），随时找回、随时恢复，不让标签页堆积成灾难。
+TapStack 把你当前浏览器窗口里的所有标签页保存为一个会话，**并把窗口腾空**（保存即关闭），随时找回、随时恢复。如果你正在用 OneTab，可以直接升级过来：把 OneTab 里导出的文本文件交给 TapStack，一键导入全部旧会话，还多了跨设备同步、搜索和口令加密。
 
 主要功能：
+· 从 OneTab 迁移：**兼容 OneTab 导出的文本格式**（每行「网址 | 标题」，空行分组）。在 OneTab 里导出为文本文件（.txt），在 TapStack 里选这个文件即可**一键导入全部会话**，不用逐个重新打开；也可以随时把 TapStack 的会话导出回 OneTab 格式。导入后的会话能用上 OneTab 没有的能力：**跨设备同步**、**按会话名/标题/网址/域名的搜索**、**自带存储（WebDAV）下的口令加密**。TapStack 与 OneTab 是各自独立的产品，没有关联或背书关系。
 · 一键保存：**点扩展图标**就会打开标签管理器 —— 这一窗**有能保存的标签**就顺便存成一个会话**并关掉它们**（屏幕立刻干净，这正是「保存即关闭」），没有就直接打开管理器，不会出现「点了图标，什么都没发生」；快捷键 Ctrl+Shift+S（macOS 为 ⌘⇧S）保存整窗并关闭、Alt+Shift+S 保存全部并关闭、Alt+S 保存当前页并关闭；页面顶栏也有「保存并关闭」按钮，右键扩展图标可保存当前标签页或窗口里的其它标签页。默认不保存「固定标签页」（可在设置里改）；浏览器内部页面（设置页、扩展页等）一律不保存；**本地文件（`file://`）的地址会照常存下来**（否则 PDF、论文这类标签会被悄悄丢掉），但浏览器不允许扩展打开本地文件 —— 这类标签**只作为一条记录留存**，点开时仍会提示「在当前设备无法打开」
 · 右键菜单：在网页标签页上右键（或右键标签标题），可保存该标签页并关闭；右键扩展图标，可保存当前标签页或窗口里的其他标签页（同样会关闭），也可直接打开标签管理器
 · 智能命名：新会话默认用**保存那一刻**命名（如 `2026-10-25 14:30`）—— 名字不替你猜，想要好记的名字点一下标题就能改；这批标签来自哪个网站不会写进名字里（每个标签的域名在标签行右侧本来就写着）
 · 会话整理：每个会话可重命名、锁定防误删（锁定后不可重命名、不可逐个删除其中的标签、不可把标签拖到别的会话、不参与清理重复；仍可删除整个会话，只是会先提示「该会话已锁定」，而且这一步**一定**要确认）
 · 快速恢复：两个入口 —— 主入口「在当前窗口打开整组标签」（标签加到**眼前这个窗口**，不打乱别的窗口），另一个「在新窗口恢复」另开一扇窗；未锁定的会话恢复后即从列表移除（标签已在浏览器打开，无需手动清理），**这一步不可恢复** —— 没有回收站，也没有「撤销」按钮；**锁定的会话恢复后仍保留**，可以反复使用 —— 想反复用的会话，请先锁定它；点开单个标签直接继续工作，它会自动从会话中移除（锁定会话除外），同样不可恢复
-· 会话搜索：按会话名、标签标题/网址查找，支持按域名过滤；也可以不输关键词，直接按域名、会话名称、保存时间筛选
+· 会话搜索：按会话名、标签标题/网址查找，支持按域名过滤；也可以不输关键词，直接按域名、会话名称、保存时间筛选。搜索是本产品的原生能力，不用先把会话打开
 · 误删保护：删除**整个会话**前会二次确认（可在设置里关闭；**锁定的会话一定确认**，不受该开关影响；「删除所有会话」始终确认并显示数量，其中锁定会话的数量也会一并写明 —— 它有两个档：选「保留锁定」会留下锁定会话，选「含锁定」会连它们一起删），删除后彻底清除、没有回收站；单条标签删除会立即生效、不弹确认——**但如果这一删会让整个会话消失，就会先确认**（因为后果等同删除整个会话）；**把最后一条标签拖到别的会话**，则是**直接生效、不多问一句**，而那个被搬空的会话会随之消失（这是核心规则：拖拽即剪切，不额外拦你）。**删除没有退路** —— 它是永久的，没有回收站也没有撤销；「快速恢复」里那种从列表移除**同样没有退路**（唯一的退路是事先锁定那个会话）
 · 一键清理：清除重复标签页和空会话
 · 清理旧会话：菜单里按保存时间批量清理 —— 一个月前 / 三个月前 / 六个月前 / 一年前四档，外加两档「删除所有会话」（保留锁定 / 含锁定）；每档都写清会删几个会话，动手前的确认框会列出将删掉的会话名（最多 6 个）和它们一共多少标签页。**锁定的会话默认保留**（只有「含锁定」那一档才会连它们一起删）；删除没有回收站、不可撤销
@@ -386,11 +385,12 @@ TapStack 把你当前浏览器窗口里的所有标签页保存为一个会话�
 
 ---
 
-TapStack saves every tab in your current window as a named session **and clears the window** (saving is a cut), so you can find and restore your work later — no more tab pileups.
+TapStack saves every tab in your current window as a named session **and clears the window** (saving is a cut), so you can find and restore your work later — no more tab pileups. If you are using OneTab, you can move over in one step: hand TapStack the text file OneTab exports, import all your old sessions at once, and get cross-device sync, search and passphrase encryption on top.
 
 The extension's interface is currently in Simplified Chinese only.
 
 Key features:
+· Moving from OneTab: **TapStack reads the text format OneTab exports** (one "URL | title" per line, blank line between groups). Export your tabs from OneTab as a text file (.txt), pick that file in TapStack, and **all your sessions import in one go** — no need to reopen them one by one. You can also export your TapStack sessions back to the same OneTab text format at any time. Imported sessions get what OneTab does not offer: **cross-device sync**, **search by session name, tab title, URL or domain**, and **passphrase encryption** with self-hosted (WebDAV) storage. TapStack is an independent product and is not affiliated with or endorsed by OneTab.
 · One-click save: **clicking the extension icon** always opens the tab manager — if the window has tabs that can be saved, they are turned into a session **and closed** (the window goes blank right away — that is the whole idea of “save & close”); if there is nothing to save, the manager simply opens, so the icon is never a no-op. Shortcuts: Ctrl+Shift+S (Cmd+Shift+S on macOS) saves the whole window and closes it, Alt+Shift+S saves all tabs and closes them, Alt+S saves the current tab and closes it. You can also use the button at the top of the page, or right-click the extension icon to save the current tab or the other tabs in the window. Pinned tabs are not saved by default (changeable in settings); browser internal pages (settings, extension pages, …) are never saved; **local file addresses (`file://`) are saved as-is** (dropping them would silently lose PDFs and papers), but browsers do not let extensions open local files — those tabs are **kept as a record only**, and tapping one still says it cannot be opened on this device
 · Right-click menu: right-click a page or a tab title to save that tab and close it; right-click the extension icon to save the current tab or all other tabs in the window (and close them), or to open the tab manager
 · Smart naming: new sessions are named after **the moment you saved them** (e.g. 2026-10-25 14:30) — the name never guesses on your behalf, and you can rename any time by clicking the title; which sites the tabs came from is not put into the name (each tab's domain is shown on the tab row anyway)
@@ -428,11 +428,11 @@ Productivity
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | icons/icon128.png |
-| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | store-assets/screenshot-1-main.png（2026-12-15 按 1.34.0 重拍：主界面） |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-2-save-close.png（2026-12-15 按 1.34.0 重拍：保存并关闭后的回执） |
-| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-3-search.png（2026-12-15 按 1.34.0 重拍：搜索命中） |
-| Screenshot 4 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-4-restore-lock.png（2026-12-15 按 1.34.0 重拍：锁定会话的整组恢复） |
-| Screenshot 5 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-5-theme.png（2026-12-15 按 1.34.0 重拍：Claude 深色主题） |
+| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | store-assets/screenshot-1-main.png（2026-12-31 按 1.35.0 重拍：主界面） |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-2-save-close.png（2026-12-31 按 1.35.0 重拍：保存并关闭后的回执） |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-3-search.png（2026-12-31 按 1.35.0 重拍：搜索命中） |
+| Screenshot 4 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-4-restore-lock.png（2026-12-31 按 1.35.0 重拍：锁定会话的整组恢复） |
+| Screenshot 5 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot-5-theme.png（2026-12-31 按 1.35.0 重拍：Claude 深色主题） |
 | Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | store-assets/promo-tile-440x280.png（2026-10-20 新建；源文件 store-assets/promo-tile-440x280.svg，PNG 无 alpha 通道，符合 CWS 要求） |
 
 <!-- 宣传图与图标**必须讲同一个故事** —— 商店里两张图并排出现。
@@ -448,7 +448,7 @@ Productivity
 
 ### Screenshot Notes
 
-这五张图分别展示什么（都由 1.34.0 的真实构建实拍，每张页脚显示 TapStack v1.34.0）：
+这五张图分别展示什么（都由 1.35.0 的真实构建实拍，每张页脚显示 TapStack v1.35.0）：
 
 - **screenshot-1-main.png** —— 主界面：单栏布局，已保存 4 个会话（共 11 个标签页），
   会话卡按保存时间排列；卡头有标签数徽章与恢复入口，标签行右侧显示域名、左侧是
@@ -714,7 +714,8 @@ https://github.com/hibernate-pano/chrome-plugin-one-tab
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.34.0 | 2026-12-15 | **引导页现在和插件本体长一个样，而且第一次用就能挑主题**：以前引导页固定是一套紫蓝渐变，你换成奶油、Claude 或其他主题它都不动；现在引导页跟着主题走，选完主题后面每一步立刻换过来，之后在设置里也能随时改。同时删掉了那些绕口的重复说明和模板腔的固定断行，整段引导读起来更像人话。 | **已提交审核**（2026-12-15 upload 回包 `uploadState: SUCCESS`（包内 manifest `1.34.0`）→ 草稿 `crxVersion: 1.34.0` → publish 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not edit or publish an item that is in review」自证在审核队列；服务端 v2 `fetchStatus` 2026-12-15：`submitted` = `PENDING_REVIEW` / `1.34.0`，`published` 仍为 `PUBLISHED` / `100%` / `1.33.1`；公开页仍为 `Version 1.33.1` / `Updated December 1, 2026`） |
+| 1.35.0 | 2026-12-31 | **从 OneTab 迁移的入口更显眼了**：引导页、空会话页和设置页都能直接选 OneTab 导出的文本文件，一键把旧会话全部导进来；导入完成后当场告诉你进来了多少个会话。从 OneTab 升级过来，还能用上跨设备同步、按会话名/标题/网址/域名的搜索，以及自带存储（WebDAV）下的口令加密。 | **待提审**（版本号六处已同步到 1.35.0，尚未上传商店；上传与提审前须先获确认） |
+| 1.34.0 | 2026-12-15 | **引导页现在和插件本体长一个样，而且第一次用就能挑主题**：以前引导页固定是一套紫蓝渐变，你换成奶油、Claude 或其他主题它都不动；现在引导页跟着主题走，选完主题后面每一步立刻换过来，之后在设置里也能随时改。同时删掉了那些绕口的重复说明和模板腔的固定断行，整段引导读起来更像人话。 | **已发布（2026-12-15）**。2026-12-31 复核公开页实证 `Version 1.34.0` / `Updated December 15, 2026`；提审记录：2026-12-15 upload 回包 `uploadState: SUCCESS`（包内 manifest `1.34.0`）→ publish 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「in review」自证在审核队列；审核放行后线上已为 1.34.0。 |
 | 1.33.1 | 2026-12-01 | **点「保存所有标签并关闭」之后，窗口会真的腾空。** 1.33.0 里这一步只关掉能保存的网页，浏览器自己的页面（新标签页、设置页、扩展页）一直留着 —— 每保存一次还多留一个新的空白页，越用越乱。现在按「保存并关闭」把窗口清干净，只留一个管理页；固定标签页和你上次没关的管理页都不动。**另外**：存不进会话的页面（比如 `data:` 页面）现在会**留在原处**并告诉你有几个，而不是被关掉后无声消失 —— 关掉就再也找不回来了，所以宁可不关。 | **已发布（2026-12-02）**。2026-12-02 公开页实证 `Version 1.33.1` / `Updated December 1, 2026`；上线时刻 2026-12-01 18:49:26（公开页内嵌时间戳 `1796122166`）；同日 v2 复核 `PUBLISHED / 100% / 1.33.1`，无在审版本。 |
 | 1.33.0 | 2026-11-28 | **忘记密码不用再找邮件链接了**：在扩展里点「忘记密码」，会收到一封带 **6 位验证码**的邮件，验证码直接填回扩展就能设新密码 —— 全程不用点邮件里的链接，也不用管扩展 ID 是多少。另外多了一档「**最近使用**」排序，把你最近打开过的会话排到最前面；批量恢复一批标签之后，成功提示会多一句「想反复用？恢复前先锁定它」，免得恢复完就没了。 | **已发布（2026-12-01）**（2026-11-30 17:14–17:15 提审 → 20:54:53 过审并自动全量发布，100%；**2026-12-01 公开页实证 `Version 1.33.0` / `Updated November 30, 2026`**） |
 | 1.32.1 | 2026-11-23 | **登录又可以用了。** 1.32.0 那次更新漏掉了连接云端的配置，所以只要用到账号（登录、开启跨设备同步），就会直接报「登录失败：配置缺失」——跟你的账号、密码、网络都无关，是那一版打包时出的问题。本版把配置补回去，**其他什么都没变**：会话、合并、删除、同步节奏都和 1.32.0 一样，本地存过的会话也不受影响，不用重新导入。 | **已发布（2026-11-23）**（2026-11-23 上传回包 `uploadState: SUCCESS`（包内 manifest `version=1.32.1`）→ publish 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 草稿回读 `crxVersion: 1.32.1` → **2026-11-23 公开页实证 `Version 1.32.1` / `Updated November 22, 2026`** ⇒ 审核已放行，线上已发布 = 1.32.1） |

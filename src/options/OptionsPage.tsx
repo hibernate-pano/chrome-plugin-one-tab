@@ -87,6 +87,7 @@ import { AuthModal, type AuthTab } from '@/components/auth/AuthModal';
 import { ChevronIcon } from '@/components/common/ChevronIcon';
 import { TapStackIcon } from '@/components/common/TapStackIcon';
 import { loadWebDavConfig } from '@/sync-backend/webdav/config';
+import { OneTabMigration } from '@/components/migrate/OneTabMigration';
 
 /** 明暗模式。ThemeContext 的 setThemeMode 收这个联合类型，
  *  但没导出它 —— 这里就地声明，避免为了一个类型去改 context 的公共面。 */
@@ -887,6 +888,10 @@ const OptionsContent: React.FC = () => {
             )}
           </div>
         )}
+
+        {/* ── 从 OneTab 迁移：现有用户来设置页时第一屏就能看到 ──────────
+            不依赖 settingsReady（导入走的是同一个 storage 实现，不读设置表单）。 */}
+        <OneTabMigration variant="settings" />
 
         {/* ── 读取失败必须挡在表单之外 ──────────────────────────────────
             读失败时 Red 那一份 Redux 里是**出厂默认值**，而 saveSettings 是

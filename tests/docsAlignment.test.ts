@@ -722,7 +722,7 @@ describe('CHROMEWEBSTORE.md：已发布行必须附公开页 Updated 日期', ()
     // 集合才能区分「没违规」与「没检查」。新版本发布后这行要跟着加一条：**这是
     // 有意的**，它强制下一个人确认新行确实被纳入了检查。
     const actual = publishedRows(STORE).map(r => r.version).sort();
-    const expected = ['1.22.4', '1.22.5', '1.22.6', '1.22.7', '1.31.1', '1.32.0', '1.32.1', '1.33.0', '1.33.1'].sort();
+    const expected = ['1.22.4', '1.22.5', '1.22.6', '1.22.7', '1.31.1', '1.32.0', '1.32.1', '1.33.0', '1.33.1', '1.34.0'].sort();
     const missing = expected.filter(v => !actual.includes(v));
     const extra = actual.filter(v => !expected.includes(v));
     assert.deepEqual(

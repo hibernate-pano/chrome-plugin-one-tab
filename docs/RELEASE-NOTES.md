@@ -8,7 +8,90 @@
 > 长期台账**（含根因、踩坑、修复顺序），不必翻译成英文、不必对齐商店审核口径。
 > 两边都会写「本版改了什么」，但只有本文件会记住「为什么」和「后来怎么验证的」。
 
-## v1.34.0（2026-12-15，已提交审核）
+## v1.35.0（2026-12-31，待提审）
+
+**一句话**：OneTab 升级通道 —— 引导页 / 空态 / 设置页三处都能一键从 OneTab 导入；商店文案改为主打兼容 OneTab 导入；1.34.0 台账回填为已发布。
+
+### 为什么做
+
+- **OneTab 用户换过来没有路标**：导入能力早已存在（菜单 → 导入数据 → OneTab 格式），但新用户第一眼看到的引导页、空会话页和设置页都没有「从 OneTab 迁移」入口，也没说清导入后多了什么（同步 / 搜索 / 加密）。2026-12-31 产品方向定为「OneTab 升级通道」。
+- **商店文案没有接住 OneTab 用户**：原 listing 的 OneTab 只在导入导出那条 bullet 的后半段出现一次，标题/简介都没有体现「兼容 OneTab 导入」。重写后标题保持 TapStack 候选名（不把第三方名称当自家名字），简介与详细描述主打兼容 OneTab 导入并明确写入不隶属声明。
+- **台账滞后**：1.34.0 于 2026-12-15 提审后已放行上线，公开页已是 `Version 1.34.0` / `Updated December 15, 2026`，台账仍停在「已提交审核」。
+
+### 改了什么
+
+- **新增共享迁移入口** `src/components/migrate/OneTabMigration.tsx` + 纯判据 `src/components/migrate/oneTabMigrationModel.ts`：
+  - 一处实现、三处宿主：引导页欢迎步骤（`OnboardingSteps.tsx`）、空态（`TabList.tsx`）、设置页首屏（`OptionsPage.tsx`）共用同一个组件；
+  - 文件选择后调用既有 `storage.importFromOneTabFormat`（单写者队列 / 幂等 / 分块 / 锁定态丢失披露全部复用，不另写解析）；
+  - 保留 `MAX_IMPORT_FILE_BYTES` 上限；导入后就地显示真实结果（已导入 N 个会话 / 部分跳过分类说明 / 后台继续 / 真实失败原因），成功反馈给出下一步（搜索、同步）；成功后 `dispatch(loadGroups())` 刷新列表并记录 `onetab_import_completed` 事件；
+  - 文案突出 OneTab 没有的三项能力：跨设备同步（TapStack 云端或自己的 WebDAV 云盘）、搜索与筛选、自带存储（WebDAV）下的口令加密。
+- **商店文案改版** `CHROMEWEBSTORE.md`：
+  - Extension Name 改为 `TapStack — 标签页会话管理`（`manifest.json` 的 `name` 同步），不把 OneTab 放进自家名字；
+  - Short Description 与 Detailed Description 中英双语重写：新增「从 OneTab 迁移」首条 bullet，说明兼容 OneTab 导出的文本格式（`URL | 标题`、空行分组）、一键导入全部会话、可导出回 OneTab 格式，并写明 OneTab 没有的同步 / 搜索 / 口令加密；明确写入「TapStack 与 OneTab 是各自独立的产品，没有关联或背书关系 / TapStack is an independent product and is not affiliated with or endorsed by OneTab」；
+  - 保留所有既有诚实披露（保存即关闭、恢复即消费且不可恢复、file:// 只作记录、导入命名与锁定差异、定时拉取默认关闭、没有数量上限、6 套主题、自带存储加密边界与数据使用表）。
+- **商店文案粘贴件**：`node scripts/store-listing-audit.mjs --print-text` 输出的纯文本另存到 `outputs/store-listing-1.35.0-paste.txt`（`outputs/` 不入库）。
+- **版本与台账**：
+  - 版本号六处同步 `1.35.0`：`package.json` / `manifest.json` / `README.md` / `.env.example` / `CHROMEWEBSTORE.md` 版本历史表首行 / 本节；
+  - `CHROMEWEBSTORE.md` 与 `docs/RELEASE-NOTES.md` 的 v1.34.0 状态回填为 `已发布（2026-12-15）`（2026-12-31 公开页复核 `Version 1.34.0` / `Updated December 15, 2026`）；
+  - `tests/docsAlignment.test.ts` 的已发布版本预期集合补入 `1.34.0`。
+- **新增测试** `tests/guards/oneTabMigrationEntry.test.ts`：反馈判据（成功 / 部分跳过 / 后台继续 / 失败）、文案三能力、三处宿主接线、空态渲染可见、复用既有导入链路。
+- **修正变异自证锚点** `tests/guards/outwardCopyTruthfulnessMutation.test.ts`：变异八与等价改写两条原先钉死旧 manifest 短描述字面量，文案改版后 `source.replace` 没命中、变异「没生效」；改为解析 JSON 后直接改 `description` 字段，不再依赖当前线上措辞。
+- **发布内容草稿**（不入库，位于 gitignored `outputs/`）：`outputs/launch/onetab-migration-zh.md`、`outputs/launch/onetab-migration-en.md`；外发前需确认。
+
+### 不动什么
+
+- 不改数据模型（IndexedDB / KV schema）、同步协议、云端存储格式与合并 / 删除 / 恢复语义；不改任何用户会话数据。
+- 不改 `manifest.json` 的权限、主机权限、快捷键与 `minimum_chrome_version`；不新增权限。
+- 不改保存 / 关闭 / 搜索 / 恢复 / 同步 / 清理逻辑；不改 OneTab 导入解析器与存储实现，迁移入口只调用既有函数。
+- 不自动上传 / 提审 1.35.0，也不自动修改商店后台（需本人确认 + 手动粘贴）。
+
+### 怎么验的
+
+- `pnpm validate` **EXIT 0**（validate-extension → type-check → type-check:tests → lint → lint:tests → build → check:bundle）；回包 `Validated extension metadata for version 1.35.0`；首屏 **199.0KB / 预算 200KB**（余量 1.0KB）。
+- `pnpm test` 全量（2027-01-01）：**5449 tests / 5449 pass / 0 fail / 1315 suites / 0 skipped**（用时约 300s）。首轮 5447/5449 —— `tests/guards/outwardCopyTruthfulnessMutation.test.ts` 变异八与等价改写仍钉旧 manifest 短描述字面量，报「变异没有生效（源码没变）：manifest.json」；改为按字段改 `description` 后该文件 10/10 pass，再跑全量全绿。
+- 真实浏览器探针 `node outputs/probe-onetab-migration.mjs`（Chromium 加载 `dist` 扩展，不入库）：引导页 400×600 / 空态 / 设置页三场景，均通过真实按钮触发系统文件选择框导入 2 组 OneTab 示例文本 —— 入口可见、「一键导入 OneTab」说明与同步/搜索/加密三能力可见、导入后就地成功反馈（已导入 2 个会话 + 下一步提示）、列表出现 2 个会话卡、空态成功 toast 在列表渲染后仍可见、无效文件显示真实错误。
+- 截图验收：`node scripts/make-store-screenshots.mjs` 重拍 5 张 `store-assets/screenshot-*.png`（页脚 `TapStack v1.35.0`，1280×800，白点通过）；`outputs/onetab-migration/` 六张三场景前后对比图逐张人眼复核，入口位置、成功反馈与 OneTab 限制披露提示正常。
+- 商店文案：`node scripts/store-listing-audit.mjs --print-text` 生成 `outputs/store-listing-1.35.0-paste.txt`（简介 118 字符；粘贴文本无 Markdown 残留；listing 诚实性 / 合规 / 截图版本守卫随全量通过）。
+- 打包：`pnpm package` → `chrome-extension.zip` **364,645 字节** / sha256 `54559f375e1d37858e7bc81e67c83540a7f6c61d52486701afaab7a87692204a` / 包内 manifest `1.35.0` / 39 个文件（无 `.map` / `.ts` / `.md` / `.DS_Store` / `.htaccess`）。
+- 公开页复核（2026-12-31）：curl 商店公开页抽到 `Version 1.34.0` / `Updated December 15, 2026`，据此把 1.34.0 状态回填为 `已发布（2026-12-15）`。
+
+### 诚实边界
+
+- **商店后台文案与标题**：CWS 没有改文案 / 改标题的 API；`CHROMEWEBSTORE.md` 是文案源，需在商店后台人工粘贴描述。Extension Name / 短描述来自 `manifest.json`，需上传 1.35.0 过审后才会在商店生效。
+- **1.35.0 尚未上传**：本版只完成本地构建与检查，未执行 `cws-publish.mjs upload/publish`，需确认后再提交。
+- **OneTab 真实导出文件**：本地用模拟的 OneTab 文本验证导入链路；未在真机上安装 OneTab 导出文件实测（OneTab 文件即 `URL | 标题` 纯文本，与解析器契约一致）。
+- 其余未验项见下方「已知的边界」（三家 WebDAV 列目录实测仍差第三个服务商）。
+
+**已知的边界**（从 1.34.0 继承，内容与 1.33.1 继承的那份逐字相同）
+
+**① 列目录改成 fail-closed 是有代价的**：2026-10-22～10-23 那轮把「读不懂的
+207 响应」从「当成空目录」改成 **fail-closed**（`listed:false`）—— 因为
+「当成空目录」会让随后的覆盖上传把云端真正的会话删掉。代价是：若某家服务商
+回包形态特殊，用户会看到同步**中止**并报错，而不是「云端为空」。
+**宁可见到中止，也不要静默删数据。** 但这条取舍必须真机验完才算数：
+
+- [ ] **三家 WebDAV 各跑一次列目录实测**（坚果云 / dufs / 第三个服务商）。
+      每家都要记录：Depth:1 PROPFIND 的**状态码**、正文里**有没有
+      `<multistatus>`**、**有没有 `<response>` 块**、**每个块有没有
+      `<href>`**、`<href>` 是**绝对 URL / 绝对路径 / 相对路径**哪一种、
+      目录**真的有分片时**列出来的条目数是否与磁盘上的文件数一致。
+      —— 这一条是**真机**的，脚本与单测都替不了（`scripts/webdav-capability-matrix.mjs`
+      与 `scripts/e2e-webdav-local.mjs` 目前**只**测 Depth:0，不覆盖 Depth:1）。
+      —— 2026-11-17 进展：坚果云真机 14/14、dufs 19/19 已过；**只差第三个服务商**。
+
+**② 本版边界**：迁移入口复用既有 OneTab 导入链路，不改变导入的命名 / 锁定态语义；不改存储格式。
+
+### 商店状态
+
+`待提审`
+
+**证据（版本号六处同步校验输出，2026-12-31）**：`pnpm validate` → `Validated extension metadata for version 1.35.0`；`tests/releaseNotes.test.ts` 最新一节版本号 == `package.json` 版本号。**尚未上传商店**。
+
+### 版本号同步确认
+
+六处全部 `1.35.0`：`package.json` / `manifest.json` / `README.md`「当前版本」/ `.env.example` 的 `VITE_APP_VERSION` / `CHROMEWEBSTORE.md` 版本历史表首行 / 本节标题。
+
+## v1.34.0（2026-12-15，已发布（2026-12-15））
 
 **一句话**：引导页全面主题化（含首次引导直接选主题，选完立刻生效）+ 去掉模板味文案；智能体文本审计把状态措辞 / 死链 / 作废文档归档变成三条机器门禁。
 
@@ -50,7 +133,7 @@
 
 - **引导页 12 态真机渲染**：PR #22 提交时已由作者真机逐态验过并截图；本次发版只复跑自动化与重拍商店截图，**未重新逐态目验**引导页。
 - **商店后台 listing 文案与截图**：CWS 没有更新 listing 文案/截图的 API 通道，且提审期间 listing 编辑锁；仓库的 `CHROMEWEBSTORE.md` 文案源已更新，后台文案与截图仍需在审核放行后人工粘贴 / 上传。
-- **CWS 审核结论与上架时刻**：截至记录时 `1.34.0` 已在审核队列（已提交审核），公开页仍为 `1.33.1`；审核放行不由我们触发，过审后需按 §5.3 用公开页实证把状态改为 `已发布（日期）`。
+- **CWS 审核结论与上架时刻**：记录提审时 `1.34.0` 在审核队列、公开页仍为 `1.33.1`；审核放行后 2026-12-31 复核公开页已是 `Version 1.34.0` / `Updated December 15, 2026`（已按 §5.3 改回填为 `已发布（2026-12-15）`）。
 - 其余未验项见下方「已知的边界」（三家 WebDAV 列目录实测仍差第三个服务商）。
 
 **已知的边界**（从 1.33.1 继承，内容与 1.32.x 继承的那份逐字相同）
@@ -74,19 +157,19 @@
 
 ### 商店状态
 
-`已提交审核`
+`已发布（2026-12-15）`
+
+**A 级证据（商店公开页读数）**：2026-12-31 复核 `Version 1.34.0` / `Updated December 15, 2026` ⇒ 1.34.0 已上架（提审当时的 2026-12-15 公开页读数为 `Version 1.33.1` / `Updated December 1, 2026`，属提交时快照）。
 
 **B 级证据（接口回包原文，2026-12-15）**：
 upload → HTTP 200 `{"uploadState": "SUCCESS"}`（zip 内 manifest `1.34.0`）→ 草稿回读 `crxVersion: 1.34.0` / `uploadState: NOT_FOUND`（该字段不表示草稿里有没有包）→ publish → HTTP 200 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish → HTTP 400 `Publish condition not met: You may not edit or publish an item that is in review.`（自证已进审核队列）。服务端 v2 `:fetchStatus`（2026-12-15）：`published` = `state=PUBLISHED` / `分发=100% 1.33.1`；`submitted` = `state=PENDING_REVIEW` / `分发=100% 1.34.0`；草稿 `crxVersion=1.34.0`。
-
-**A 级证据（商店公开页读数，2026-12-15）**：`Version 1.33.1` / `Updated December 1, 2026` ⇒ 线上仍为 1.33.1，1.34.0 尚未上架（提交 ≠ 上架）。
 
 ### 发布记录
 
 - **提审**：2026-12-15，包 `chrome-extension.zip`（362,820 B / sha256 `f26530a6245e548b5af0fd60abf7a9c952524900d67af72d5b433440fdac9c37` / zip 内 manifest 1.34.0 / 39 个文件），由本版发版提交构建产出；tag `v1.34.0` 指向该合并提交并点名推送。
 - **上传 → 提交**：HTTP 200 `uploadState: SUCCESS`；publish 回包 `{"status":["OK"],"statusDetail":["OK."]}`；再发一次 publish 得 400「in review」自证在审核队列。
-- **线上复核**：服务端 v2 `fetchStatus` 2026-12-15 `published PUBLISHED 100% 1.33.1` / `submitted PENDING_REVIEW 100% 1.34.0`；公开页 `Version 1.33.1` / `Updated December 1, 2026`。
-- **上线时刻 / 审核用时**：待过审后回填；CWS API 不返回提审时刻，故审核用时无可靠记录。
+- **线上复核**：服务端 v2 `fetchStatus` 2026-12-15 `published PUBLISHED 100% 1.33.1` / `submitted PENDING_REVIEW 100% 1.34.0`；公开页 `Version 1.33.1` / `Updated December 1, 2026`。2026-12-31 复核公开页：`Version 1.34.0` / `Updated December 15, 2026` ⇒ 已过审上线。
+- **上线时刻 / 审核用时**：公开页 `Updated December 15, 2026`；CWS API 不返回提审时刻，故审核用时无可靠记录。
 
 ### 版本号同步确认
 
