@@ -8,7 +8,7 @@
 > 长期台账**（含根因、踩坑、修复顺序），不必翻译成英文、不必对齐商店审核口径。
 > 两边都会写「本版改了什么」，但只有本文件会记住「为什么」和「后来怎么验证的」。
 
-## v1.35.0（2026-12-31，待提审）
+## v1.35.0（2026-12-31，已提交审核）
 
 **一句话**：OneTab 升级通道 —— 引导页 / 空态 / 设置页三处都能一键从 OneTab 导入；商店文案改为主打兼容 OneTab 导入；1.34.0 台账回填为已发布。
 
@@ -43,7 +43,7 @@
 - 不改数据模型（IndexedDB / KV schema）、同步协议、云端存储格式与合并 / 删除 / 恢复语义；不改任何用户会话数据。
 - 不改 `manifest.json` 的权限、主机权限、快捷键与 `minimum_chrome_version`；不新增权限。
 - 不改保存 / 关闭 / 搜索 / 恢复 / 同步 / 清理逻辑；不改 OneTab 导入解析器与存储实现，迁移入口只调用既有函数。
-- 不自动上传 / 提审 1.35.0，也不自动修改商店后台（需本人确认 + 手动粘贴）。
+- 不自动修改商店后台的 listing 文案 / 截图：CWS 没有对应 API 通道，且提审期间 listing 编辑被锁，需过审放行后人工粘贴 / 上传（1.35.0 上传与提审已获产品负责人确认后执行）。
 
 ### 怎么验的
 
@@ -57,8 +57,8 @@
 
 ### 诚实边界
 
-- **商店后台文案与标题**：CWS 没有改文案 / 改标题的 API；`CHROMEWEBSTORE.md` 是文案源，需在商店后台人工粘贴描述。Extension Name / 短描述来自 `manifest.json`，需上传 1.35.0 过审后才会在商店生效。
-- **1.35.0 尚未上传**：本版只完成本地构建与检查，未执行 `cws-publish.mjs upload/publish`，需确认后再提交。
+- **商店后台文案与截图**：CWS 没有改文案 / 改标题 / 改截图的 API；`CHROMEWEBSTORE.md` 是文案源，需在商店后台人工粘贴描述并上传五张新截图。在审期间商店锁住 listing 编辑（400 原话「You may not edit or publish an item that is in review」），需过审放行后立即补。Extension Name / 短描述来自 `manifest.json`，随 1.35.0 过审生效。
+- **1.35.0 已提交审核（2027-01-01），尚未上线**：`cws-publish.mjs upload` 回包 `uploadState: SUCCESS` → 草稿 `crxVersion: 1.35.0` → `publish 1.35.0` 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再 publish 一次得 400 in review。审核时长不保证，公开页版本号变为 `1.35.0` 才算上线。
 - **OneTab 真实导出文件**：本地用模拟的 OneTab 文本验证导入链路；未在真机上安装 OneTab 导出文件实测（OneTab 文件即 `URL | 标题` 纯文本，与解析器契约一致）。
 - 其余未验项见下方「已知的边界」（三家 WebDAV 列目录实测仍差第三个服务商）。
 
@@ -83,9 +83,9 @@
 
 ### 商店状态
 
-`待提审`
+`已提交审核`
 
-**证据（版本号六处同步校验输出，2026-12-31）**：`pnpm validate` → `Validated extension metadata for version 1.35.0`；`tests/releaseNotes.test.ts` 最新一节版本号 == `package.json` 版本号。**尚未上传商店**。
+**证据（2027-01-01）**：产品负责人确认后重新授权 OAuth（旧 refresh token `invalid_grant`）→ `cws-publish.mjs upload chrome-extension.zip` 回包 `uploadState: SUCCESS` → 草稿 `crxVersion: 1.35.0` → `publish 1.35.0` 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not edit or publish an item that is in review」自证在审核队列；服务端 v2 `fetchStatus`：`submitted` = `PENDING_REVIEW` / `1.35.0`，`published` = `PUBLISHED` / `100%` / `1.34.0`。**公开页仍为 1.34.0，过审后才变。** 版本号六处同步校验：`pnpm validate` → `Validated extension metadata for version 1.35.0`。
 
 ### 版本号同步确认
 
