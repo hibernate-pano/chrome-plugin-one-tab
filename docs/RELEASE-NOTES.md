@@ -8,7 +8,7 @@
 > 长期台账**（含根因、踩坑、修复顺序），不必翻译成英文、不必对齐商店审核口径。
 > 两边都会写「本版改了什么」，但只有本文件会记住「为什么」和「后来怎么验证的」。
 
-## v1.35.0（2026-12-31，已提交审核）
+## v1.35.0（2026-12-31，已发布（2027-01-02））
 
 **一句话**：OneTab 升级通道 —— 引导页 / 空态 / 设置页三处都能一键从 OneTab 导入；商店文案改为主打兼容 OneTab 导入；1.34.0 台账回填为已发布。
 
@@ -43,7 +43,7 @@
 - 不改数据模型（IndexedDB / KV schema）、同步协议、云端存储格式与合并 / 删除 / 恢复语义；不改任何用户会话数据。
 - 不改 `manifest.json` 的权限、主机权限、快捷键与 `minimum_chrome_version`；不新增权限。
 - 不改保存 / 关闭 / 搜索 / 恢复 / 同步 / 清理逻辑；不改 OneTab 导入解析器与存储实现，迁移入口只调用既有函数。
-- 不自动修改商店后台的 listing 文案 / 截图：CWS 没有对应 API 通道，且提审期间 listing 编辑被锁，需过审放行后人工粘贴 / 上传（1.35.0 上传与提审已获产品负责人确认后执行）。
+- 不自动修改商店后台的 listing 文案 / 截图：CWS 没有对应 API 通道，且提审期间 listing 编辑被锁，需过审放行后人工粘贴 / 上传（1.35.0 上传与提审已获产品负责人确认后执行；2027-01-02 复核公开页已上架，编辑锁已解除，但仍需人工粘贴 / 上传）。
 
 ### 怎么验的
 
@@ -54,11 +54,12 @@
 - 商店文案：`node scripts/store-listing-audit.mjs --print-text` 生成 `outputs/store-listing-1.35.0-paste.txt`（简介 118 字符；粘贴文本无 Markdown 残留；listing 诚实性 / 合规 / 截图版本守卫随全量通过）。
 - 打包：`pnpm package` → `chrome-extension.zip` **364,645 字节** / sha256 `54559f375e1d37858e7bc81e67c83540a7f6c61d52486701afaab7a87692204a` / 包内 manifest `1.35.0` / 39 个文件（无 `.map` / `.ts` / `.md` / `.DS_Store` / `.htaccess`）。
 - 公开页复核（2026-12-31）：curl 商店公开页抽到 `Version 1.34.0` / `Updated December 15, 2026`，据此把 1.34.0 状态回填为 `已发布（2026-12-15）`。
+- 公开页复核（2027-01-02）：curl 商店公开页抽到 `Version 1.35.0` / `Updated January 1, 2027`，据此把 1.35.0 状态回填为 `已发布（2027-01-02）`。
 
 ### 诚实边界
 
-- **商店后台文案与截图**：CWS 没有改文案 / 改标题 / 改截图的 API；`CHROMEWEBSTORE.md` 是文案源，需在商店后台人工粘贴描述并上传五张新截图。在审期间商店锁住 listing 编辑（400 原话「You may not edit or publish an item that is in review」），需过审放行后立即补。Extension Name / 短描述来自 `manifest.json`，随 1.35.0 过审生效。
-- **1.35.0 已提交审核（2027-01-01），尚未上线**：`cws-publish.mjs upload` 回包 `uploadState: SUCCESS` → 草稿 `crxVersion: 1.35.0` → `publish 1.35.0` 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再 publish 一次得 400 in review。审核时长不保证，公开页版本号变为 `1.35.0` 才算上线。
+- **商店后台文案与截图**：CWS 没有改文案 / 改标题 / 改截图的 API；`CHROMEWEBSTORE.md` 是文案源，需在商店后台人工粘贴描述并上传五张新截图。提审期间商店锁住 listing 编辑（400 原话「You may not edit or publish an item that is in review」）；2027-01-02 复核公开页已上架，编辑锁已解除，但 1.35.0 的详细描述与五张新截图仍需人工粘贴 / 上传（Extension Name / 短描述来自 `manifest.json`，已随 1.35.0 生效）。
+- **1.35.0 已发布（2027-01-02）**：`cws-publish.mjs upload` 回包 `uploadState: SUCCESS` → 草稿 `crxVersion: 1.35.0` → `publish 1.35.0` 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再 publish 一次得 400 in review；服务端 v2 `fetchStatus` 2027-01-01 曾为 `submitted` = `PENDING_REVIEW` / `1.35.0`、`published` = `PUBLISHED` / `100%` / `1.34.0`；**2027-01-02 公开页实证 `Version 1.35.0` / `Updated January 1, 2027`** ⇒ 审核已放行，线上已发布 = 1.35.0。
 - **OneTab 真实导出文件**：本地用模拟的 OneTab 文本验证导入链路；未在真机上安装 OneTab 导出文件实测（OneTab 文件即 `URL | 标题` 纯文本，与解析器契约一致）。
 - 其余未验项见下方「已知的边界」（三家 WebDAV 列目录实测仍差第三个服务商）。
 
@@ -83,9 +84,9 @@
 
 ### 商店状态
 
-`已提交审核`
+`已发布（2027-01-02）`
 
-**证据（2027-01-01）**：产品负责人确认后重新授权 OAuth（旧 refresh token `invalid_grant`）→ `cws-publish.mjs upload chrome-extension.zip` 回包 `uploadState: SUCCESS` → 草稿 `crxVersion: 1.35.0` → `publish 1.35.0` 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not edit or publish an item that is in review」自证在审核队列；服务端 v2 `fetchStatus`：`submitted` = `PENDING_REVIEW` / `1.35.0`，`published` = `PUBLISHED` / `100%` / `1.34.0`。**公开页仍为 1.34.0，过审后才变。** 版本号六处同步校验：`pnpm validate` → `Validated extension metadata for version 1.35.0`。
+**证据（2027-01-02）**：**公开页实证 `Version 1.35.0` / `Updated January 1, 2027`**（2027-01-02 复核公开页）⇒ 审核已放行，线上已发布 = 1.35.0。提审记录（2027-01-01）：产品负责人确认后重新授权 OAuth（旧 refresh token `invalid_grant`）→ `cws-publish.mjs upload chrome-extension.zip` 回包 `uploadState: SUCCESS` → 草稿 `crxVersion: 1.35.0` → `publish 1.35.0` 回包 `{"status":["OK"],"statusDetail":["OK."]}` → 再发一次 publish 得 400「You may not edit or publish an item that is in review」自证在审核队列；服务端 v2 `fetchStatus`：`submitted` = `PENDING_REVIEW` / `1.35.0`，`published` = `PUBLISHED` / `100%` / `1.34.0`。版本号六处同步校验：`pnpm validate` → `Validated extension metadata for version 1.35.0`。
 
 ### 版本号同步确认
 
